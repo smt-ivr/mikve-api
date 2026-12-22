@@ -2,6 +2,7 @@ import { ensureSchema } from './schema.js';
 import { SCOPES, parseScopes, userAllowedScopes, effectiveKeyScopes } from './scopes.js';
 import { sha256Hex } from './public-api.js';
 import { queryPurchases, queryTerminalLogs, queryAccountLogs, resolveTerminalClients } from './history.js';
+import { smtPass } from './smt-pass.js';
 
 // אותו Client ID של גוגל כמו באתר סלומון (ניתן לדרוס עם משתנה סביבה GOOGLE_CLIENT_ID)
 export const DEFAULT_GOOGLE_CLIENT_ID = "89500817024-tbvsuu4dci6bqh173l65ua9lc65pe24p.apps.googleusercontent.com";
@@ -69,11 +70,14 @@ export async function handleSaasRequest(request, env) {
     const { credential } = await readBody();
     if (!credential) return jsonResponse({ success: false, message: "חסר אסימון גוגל" }, 400);
 
-    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
-    if (!verifyRes.ok) return jsonResponse({ success: false, message: "אימות מול גוגל נכשל" }, 401);
-    const g = await verifyRes.json();
-
     const clientId = env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID;
+    let g = await smtPass(credential, 'mikve', clientId);
+    if (!g) {
+      const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (!verifyRes.ok) return jsonResponse({ success: false, message: "אימות מול גוגל נכשל" }, 401);
+      g = await verifyRes.json();
+    }
+
     const validIssuer = g.iss === 'accounts.google.com' || g.iss === 'https://accounts.google.com';
     const notExpired = Number(g.exp) * 1000 > Date.now();
     if (g.aud !== clientId || !validIssuer || !notExpired || String(g.email_verified) !== 'true' || !g.email) {
@@ -83,7 +87,10 @@ export async function handleSaasRequest(request, env) {
     const email = g.email.toLowerCase();
     let user = await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE lower(email) = ?`).bind(email).first();
 
-    if (!user) {
+    if (g.smt) {
+      // כניסה מהאזור האישי של SMT: רק למי שכבר רשום, ובלי לשנות את הפרטים שלו
+      if (!user) return jsonResponse({ success: false, message: "אין משתמש עם המייל הזה" }, 401);
+    } else if (!user) {
       // משתמש חדש נוצר ללא הרשאות - מנהל צריך לאשר לו הרשאות
       await env.DB.prepare(`INSERT INTO saas_users (name, email, password, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes, google_sub, avatar_url)
                             VALUES (?, ?, ?, 1, 0, 0, 0, '', ?, ?)`)

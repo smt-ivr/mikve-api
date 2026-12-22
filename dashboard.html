@@ -891,9 +891,20 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
   };
 
   // ---------- boot ----------
+  // הגיעו בלחיצה מהאזור האישי של SMT (smti.uk/my): מחליפים אישור חתום בחיבור רגיל. לא הצליח? נשארים במסך הכניסה הרגיל
+  async function smtEnter(project, exchange) {
+    if (location.hash !== '#smt') return;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const r = await fetch('/my/api/pass', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: project }), signal: AbortSignal.timeout(8000) });
+      const { pass } = await r.json();
+      if (pass) await exchange(pass);
+    } catch (e) { /* מסך הכניסה הרגיל */ }
+  }
   (async function boot() {
     try { await loadConfig(); } catch (e) { showLoginMsg("לא ניתן להתחבר לשרת", "warn"); return; }
     initGoogle();
+    await smtEnter("mikve", async function (credential) { var g = await api("/login/google", { method: "POST", body: { credential: credential } }); startSession(g.token, g.user); });
     if (state.session) {
       try { var d = await api("/me"); state.user = d.user; renderApp(); } catch (e) { logout(true); }
     }
