@@ -236,7 +236,7 @@ export async function handleSaasRequest(request, env) {
     if (!currentUser.can_view_history && !currentUser.is_admin) {
       return jsonResponse({ success: false, message: "אין הרשאה לצפות בהיסטוריה" }, 403);
     }
-    const f = Object.fromEntries(['from', 'to', 'client_id', 'personal_id', 'phone', 'status', 'type', 'source', 'search', 'terminal_id', 'action', 'event', 'limit', 'offset'].map(k => [k, url.searchParams.get(k)]));
+    const f = Object.fromEntries(['from', 'to', 'client_id', 'personal_id', 'phone', 'status', 'type', 'source', 'search', 'terminal_id', 'action', 'event', 'payment_method', 'limit', 'offset'].map(k => [k, url.searchParams.get(k)]));
     // מנהל רואה את כל המערכות (או מערכת מסוימת עם club_id), לקוח רק את המערכות שלו
     const scope = currentUser.is_admin
       ? (url.searchParams.get('club_id') ? { clubId: url.searchParams.get('club_id') } : { all: true })

@@ -76,6 +76,7 @@ X-API-Key: mk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | 403 | `insufficient_scope` | אין הרשאה לנתיב |
 | 404 | `not_found` | משאב / נתיב לא קיים |
 | 409 | `amount_mismatch` | הסכום בפועל שונה מ-`expected_amount_agorot` |
+| 409 | `license_not_due` | חידוש רישיון אפשרי רק כשנותר חודש או פחות לתום התוקף (או שכבר פג) |
 | 500 | `internal_error` | שגיאה פנימית |
 | 502 | `upstream_error` | שגיאה ממערכת הניהול שמאחורי ה-API |
 
@@ -117,7 +118,9 @@ X-API-Key: mk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ### GET /history/purchases
 `history:purchases` (או `purchases:read`) – **מי רכש ומה**.
 
-סינונים נוספים: `client_id`, `personal_id`, `type` (`credit` / `subscription` / `license`).
+סינונים נוספים: `client_id`, `personal_id`, `type` (`credit` / `subscription` / `license`), `payment_method` (`card` / `temp_balance` / `mixed` / `uses_temp` = כל מה שכלל יתרה זמנית).
+
+> **יתרה זמנית (זיכוי):** בטלפון, כשיש ללקוח זיכוי ביתרה הזמנית, הוא נשאל אם לנצל אותו (לא חובה) בטעינת פעימות, חידוש מנוי וחידוש רישיון. אם הזיכוי מכסה הכל – אין חיוב אשראי; אחרת מחויב באשראי רק ההפרש. כל זה מופיע בשדות `payment.*`.
 
 ```json
 {
@@ -132,7 +135,15 @@ X-API-Key: mk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
       "client": { "id": "555", "name": "ישראל ישראלי", "personal_id": "012345678", "phone": "0501234567" },
       "item": { "type": "subscription", "name": "חידוש מנוי חודשי", "start_date": "2026-12-01T00:00:00", "end_date": "2026-12-31T00:00:00" },
       "amount": { "agorot": 25000, "shekels": 250 },
-      "payment": { "status": "SUCCESS", "success": true, "message": "הצלחה", "card_last4": "1234" },
+      "payment": {
+        "status": "SUCCESS", "success": true, "message": "הצלחה", "card_last4": "1234",
+        "method": "mixed",
+        "card_amount_agorot": 15000,
+        "temp_balance_used_agorot": 10000,
+        "temp_balance_before_agorot": 10000,
+        "temp_balance_after_agorot": 0,
+        "temp_balance_deducted": true
+      },
       "source": { "channel": "phone", "caller_phone": "0501234567", "api_key": null }
     }
   ]
@@ -146,12 +157,19 @@ X-API-Key: mk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | `item.type` | `credit` = טעינת פעימות, `subscription` = חידוש מנוי חודשי, `license` = חידוש רישיון שנתי |
 | `item.start_date` / `item.end_date` | תקופת המנוי / הרישיון שנרכשו (ב-`credit` – `null`) |
 | `amount` | סכום החיוב באגורות ובשקלים |
-| `payment.card_last4` | 4 ספרות אחרונות של הכרטיס בלבד |
+| `payment.card_last4` | 4 ספרות אחרונות של הכרטיס בלבד (`null` כשהכל שולם מהיתרה הזמנית) |
+| `payment.method` | `card` – אשראי בלבד, `temp_balance` – כולו מהיתרה הזמנית (זיכוי), `mixed` – חלק מהיתרה הזמנית וחלק באשראי |
+| `payment.card_amount_agorot` | כמה חויב בפועל בכרטיס האשראי |
+| `payment.temp_balance_used_agorot` | כמה נוכה מהיתרה הזמנית |
+| `payment.temp_balance_before_agorot` / `temp_balance_after_agorot` | היתרה הזמנית לפני ואחרי הפעולה (לפי השרת) |
+| `payment.temp_balance_deducted` | `true` – הניכוי מהיתרה הזמנית בוצע, `false` – נכשל (לבדיקה ידנית), `null` – לא נוצלה יתרה זמנית |
 | `payment.message` | הודעת חברת הסליקה (בכישלון – סיבת הדחייה) |
 | `source.channel` | `phone` – בוצע בטלפון, `api` – בוצע דרך מפתח API |
 | `source.caller_phone` | הטלפון ממנו התקשרו (רק ב-`phone`) |
 | `source.api_key` | שם המפתח שביצע (רק ב-`api`) |
-| `total_success_agorot` | סכום כל החיובים המוצלחים שעונים לסינון |
+| `total_success_agorot` | סכום כל הרכישות המוצלחות שעונות לסינון (אשראי + יתרה זמנית) |
+| `total_card_agorot` | מתוכן – שחויב באשראי |
+| `total_temp_balance_agorot` | מתוכן – שנוכה מהיתרה הזמנית |
 
 > ברשומות ישנות (לפני עדכון המערכת) חלק מהשדות (`item`, `card_last4`, `client.phone`, `date`) עשויים להיות `null`.
 

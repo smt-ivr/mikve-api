@@ -1,6 +1,7 @@
 // public-api.js - API ציבורי ללקוחות, מאובטח במפתח API עם הרשאות (scopes)
 import { getValidToken } from './auth.js';
 import { effectiveKeyScopes } from './scopes.js';
+import { licenceRenewBlock } from './payment.js';
 import { logPurchase, logTerminalAction, logAccountChange, diffClientEvents, queryPurchases, queryTerminalLogs, queryAccountLogs, resolveTerminalClients } from './history.js';
 
 const BASE_URL = "https://prod.xn--8dbba8a7b.com";
@@ -59,7 +60,7 @@ export async function handlePublicApi(request, env, subPath) {
 
   const need = (...anyOf) => anyOf.some(s => scopes.includes(s)) ? null :
     err(403, 'insufficient_scope', `למפתח זה אין הרשאה: ${anyOf.join(' או ')}`);
-  const filters = () => Object.fromEntries(['from', 'to', 'client_id', 'personal_id', 'phone', 'status', 'type', 'source', 'search', 'terminal_id', 'action', 'event', 'limit', 'offset'].map(k => [k, q.get(k)]));
+  const filters = () => Object.fromEntries(['from', 'to', 'client_id', 'personal_id', 'phone', 'status', 'type', 'source', 'search', 'terminal_id', 'action', 'event', 'payment_method', 'limit', 'offset'].map(k => [k, q.get(k)]));
 
   const method = request.method;
   const parts = subPath.split('/').filter(Boolean); // e.g. ['clients','123']
@@ -243,6 +244,8 @@ export async function handlePublicApi(request, env, subPath) {
           amount = s.data?.price || 0;
           dates = { startDate: s.data?.fromDate, endDate: s.data?.toDate };
         } else {
+          const block = licenceRenewBlock(client.licenceExp);
+          if (block) return err(409, 'license_not_due', 'ניתן לחדש רישיון רק כשנותר חודש או פחות לתום התוקף (או שכבר פג)');
           const c = await upstream('/Club/GetCurrent');
           if (!c.ok) return upstreamFail(c);
           amount = c.data?.licensePrice || 0;
