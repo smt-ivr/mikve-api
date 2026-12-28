@@ -1,3 +1,4 @@
+import { chargeTime } from './history.js';
 // ============================================================
 //  access.js — כניסה למערכת וניהול מוסדות (באותה שיטה של אסיפת הורים)
 //
@@ -184,6 +185,7 @@ export async function deleteAccess(env, id, currentRuleId) {
 
 // רשימת מוסדות עם נתונים: מערכות, מפתחות, רכישות ב-30 יום, כניסה אחרונה, דרכי כניסה
 export async function listTenants(env) {
+  const t = await chargeTime(env); // עמודת הזמן של רכישה שונה בין מסדי נתונים ישנים לחדשים
   const since = new Date(Date.now() - 30 * 86400000).toISOString().replace('T', ' ').slice(0, 19);
   const { results } = await env.DB.prepare(`SELECT u.id, u.name, u.email, u.is_admin, COALESCE(u.active, 1) AS active, u.max_tokens,
       u.can_use_payment, u.can_use_terminal, u.can_view_history, u.api_scopes, u.created_at,
@@ -194,9 +196,9 @@ export async function listTenants(env) {
       (SELECT COUNT(*) FROM access_rules r WHERE r.user_id = u.id AND r.rule_type = 'ip') AS rule_ips,
       (SELECT MAX(created_at) FROM login_log l WHERE l.user_id = u.id AND l.success = 1) AS last_login,
       (SELECT COUNT(*) FROM charge_logs c WHERE c.status = 'SUCCESS' AND c.club_id IN (SELECT target_club_id FROM saas_tokens t WHERE t.user_id = u.id)
-         AND COALESCE(c.logged_at, c.timestamp) > ?) AS purchases_30d,
+         AND ${t} > ?) AS purchases_30d,
       (SELECT COALESCE(SUM(COALESCE(c.amount_agorot, ROUND(c.amount * 100))), 0) FROM charge_logs c WHERE c.status = 'SUCCESS' AND c.club_id IN (SELECT target_club_id FROM saas_tokens t WHERE t.user_id = u.id)
-         AND COALESCE(c.logged_at, c.timestamp) > ?) AS purchases_30d_agorot
+         AND ${t} > ?) AS purchases_30d_agorot
     FROM saas_users u ORDER BY u.is_admin DESC, u.name COLLATE NOCASE, u.email`).bind(since, since).all();
   return results.map(t => ({ ...t, active: !!t.active, is_admin: !!t.is_admin, has_password: !!t.has_password }));
 }

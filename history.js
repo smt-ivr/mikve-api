@@ -210,7 +210,7 @@ export function formatAccountLog(row) {
 // שליפה
 // ---------------------------------------------------------------
 let chargeTimeExpr = null;
-async function chargeTime(env) {
+export async function chargeTime(env) {
   if (chargeTimeExpr) return chargeTimeExpr;
   const { results } = await env.DB.prepare("PRAGMA table_info(charge_logs)").all();
   const cols = results.map(c => c.name);
