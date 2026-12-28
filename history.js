@@ -54,11 +54,18 @@ export async function logPurchase(env, p) {
   try {
     await env.DB.prepare(`INSERT INTO charge_logs
       (club_id, client_id, amount, status, response_msg, api_phone, client_name, personal_id,
-       amount_agorot, item_type, item_name, start_date, end_date, card_last4, client_phone, source, api_key_name, logged_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`)
+       amount_agorot, item_type, item_name, start_date, end_date, card_last4, client_phone, source, api_key_name, logged_at,
+       payment_method, card_amount_agorot, temp_used_agorot, temp_balance_before_agorot, temp_balance_after_agorot, temp_deduct_ok)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?)`)
       .bind(p.clubId, p.clientId, amountAgorot / 100, p.success ? 'SUCCESS' : 'FAILED', p.message || '', p.callerPhone || '',
         p.clientName || '', p.personalId || '', amountAgorot, item.code || null, item.name || null,
-        p.startDate || null, p.endDate || null, p.cardLast4 || null, p.clientPhone || null, p.source || 'phone', p.apiKeyName || null)
+        p.startDate || null, p.endDate || null, p.cardLast4 || null, p.clientPhone || null, p.source || 'phone', p.apiKeyName || null,
+        p.paymentMethod || 'card',
+        p.cardAmountAgorot != null ? Math.round(p.cardAmountAgorot) : amountAgorot,
+        Math.round(p.tempUsedAgorot || 0),
+        p.tempBalanceBeforeAgorot != null ? Math.round(p.tempBalanceBeforeAgorot) : null,
+        p.tempBalanceAfterAgorot != null ? Math.round(p.tempBalanceAfterAgorot) : null,
+        p.tempDeductOk == null ? null : (p.tempDeductOk ? 1 : 0))
       .run();
   } catch (e) {
     // תאימות לאחור אם העמודות החדשות עדיין לא קיימות
@@ -146,7 +153,16 @@ export function formatPurchase(row) {
       end_date: row.end_date || null,
     },
     amount: { agorot, shekels: agorot / 100 },
-    payment: { status: row.status, success: row.status === 'SUCCESS', message: row.response_msg || null, card_last4: row.card_last4 || null },
+    payment: {
+      status: row.status, success: row.status === 'SUCCESS', message: row.response_msg || null, card_last4: row.card_last4 || null,
+      // card = אשראי בלבד, temp_balance = כולו מהיתרה הזמנית, mixed = חלק מהיתרה הזמנית וחלק באשראי
+      method: row.payment_method || 'card',
+      card_amount_agorot: row.card_amount_agorot != null ? row.card_amount_agorot : (row.payment_method ? 0 : agorot),
+      temp_balance_used_agorot: row.temp_used_agorot || 0,
+      temp_balance_before_agorot: row.temp_balance_before_agorot ?? null,
+      temp_balance_after_agorot: row.temp_balance_after_agorot ?? null,
+      temp_balance_deducted: row.temp_deduct_ok == null ? null : !!row.temp_deduct_ok,
+    },
     source: sourceOf(row),
   };
 }
@@ -227,6 +243,9 @@ export async function queryPurchases(env, scope, f = {}) {
   if (f.phone) { where.push("(ltrim(c.client_phone, '0') = ltrim(?, '0') OR ltrim(c.api_phone, '0') = ltrim(?, '0'))"); binds.push(digits(f.phone), digits(f.phone)); }
   if (f.status) { where.push('c.status = ?'); binds.push(String(f.status).toUpperCase()); }
   if (f.type && ITEM_CODE_TO_TYPE[f.type]) { where.push('c.item_type = ?'); binds.push(f.type); }
+  if (f.payment_method === 'card') where.push("(c.payment_method IS NULL OR c.payment_method = 'card')");
+  else if (f.payment_method === 'temp_balance' || f.payment_method === 'mixed') { where.push('c.payment_method = ?'); binds.push(f.payment_method); }
+  else if (f.payment_method === 'uses_temp') where.push("c.payment_method IN ('temp_balance', 'mixed')");
   if (f.source === 'api') where.push("(c.source = 'api' OR c.api_phone LIKE 'API:%')");
   if (f.source === 'phone') where.push("(c.source = 'phone' OR (c.source IS NULL AND (c.api_phone IS NULL OR c.api_phone NOT LIKE 'API:%')))");
   if (f.search) {
@@ -237,11 +256,15 @@ export async function queryPurchases(env, scope, f = {}) {
   const limit = clamp(f.limit, 100, 1000), offset = Math.max(parseInt(f.offset, 10) || 0, 0);
 
   const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM charge_logs c ${w}`).bind(...binds).first()).n;
-  const sums = await env.DB.prepare(`SELECT COALESCE(SUM(COALESCE(c.amount_agorot, ROUND(c.amount * 100))), 0) AS agorot FROM charge_logs c ${w} ${w ? 'AND' : 'WHERE'} c.status = 'SUCCESS'`).bind(...binds).first();
+  const sums = await env.DB.prepare(`SELECT
+      COALESCE(SUM(COALESCE(c.amount_agorot, ROUND(c.amount * 100))), 0) AS agorot,
+      COALESCE(SUM(COALESCE(c.card_amount_agorot, c.amount_agorot, ROUND(c.amount * 100))), 0) AS card_agorot,
+      COALESCE(SUM(COALESCE(c.temp_used_agorot, 0)), 0) AS temp_agorot
+      FROM charge_logs c ${w} ${w ? 'AND' : 'WHERE'} c.status = 'SUCCESS'`).bind(...binds).first();
   const { results } = await env.DB.prepare(`SELECT c.*, ${time} AS event_time, ${SYSTEM_LABEL('c')} AS system_label
       FROM charge_logs c ${w} ORDER BY ${time} DESC, c.rowid DESC LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all();
 
-  return { total, limit, offset, total_success_agorot: sums.agorot, purchases: results.map(formatPurchase) };
+  return { total, limit, offset, total_success_agorot: sums.agorot, total_card_agorot: sums.card_agorot, total_temp_balance_agorot: sums.temp_agorot, purchases: results.map(formatPurchase) };
 }
 
 export async function queryTerminalLogs(env, scope, f = {}) {

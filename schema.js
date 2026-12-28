@@ -58,6 +58,13 @@ export async function ensureSchema(env) {
     `ALTER TABLE charge_logs ADD COLUMN source TEXT`,
     `ALTER TABLE charge_logs ADD COLUMN api_key_name TEXT`,
     `ALTER TABLE charge_logs ADD COLUMN logged_at TEXT`,
+    // פירוט יתרה זמנית (זיכוי) בתשלום
+    `ALTER TABLE charge_logs ADD COLUMN payment_method TEXT`,
+    `ALTER TABLE charge_logs ADD COLUMN card_amount_agorot INTEGER`,
+    `ALTER TABLE charge_logs ADD COLUMN temp_used_agorot INTEGER`,
+    `ALTER TABLE charge_logs ADD COLUMN temp_balance_before_agorot INTEGER`,
+    `ALTER TABLE charge_logs ADD COLUMN temp_balance_after_agorot INTEGER`,
+    `ALTER TABLE charge_logs ADD COLUMN temp_deduct_ok INTEGER`,
     // פירוט היסטוריית מסופים
     `ALTER TABLE terminal_logs ADD COLUMN terminal_name TEXT`,
     `ALTER TABLE terminal_logs ADD COLUMN source TEXT`,

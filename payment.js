@@ -74,7 +74,6 @@ export async function processIvrFlow(clientData, params, token, env) {
   const cc_exps = getAllParams(params, 'cc_exp');
   const cc_cvvs = getAllParams(params, 'cc_cvv');
   const fail_retries = getAllParams(params, 'fail_retry');
-  const isTest = params.test === 'yes';   // 🧪 ניסוי — מופעל כשמימות המשיח נשלח test=yes
 
   if (fail_retries.includes('*')) return "&";
 
@@ -113,9 +112,13 @@ export async function processIvrFlow(clientData, params, token, env) {
     let licExpParts = [];
     if (licDate) licExpParts = licDate.year >= 2124 ? [`t-ותוקף הרישיון הוא ללא הגבלה`] : [`t-ותוקף הרישיון שלכם הוא עד`, `dateH-${licDate.formatted}`];
 
+    // יתרה זמנית (זיכוי) - מוקראת מיד אחרי השלום, לפני כל השאר
+    const tempBalGreet = Math.max(0, Math.round(clientData.lastTempBalance || 0));
+    const tempGreetParts = tempBalGreet > 0 ? [`t-יש לכם זיכוי ביתרה הזמנית בסך`, moneyTts(tempBalGreet)] : [];
+
     let ttsParts = [
-      ...(isTest ? [`t-שלוחת בדיקה גרסה מספר.n-1`] : []),
       `t-שלום`, `t-${cleanText(`${clientData.firstName}${clientData.lastName}`)}`,
+      ...tempGreetParts,
       ...typeParts,
       `t-יתרת הפעימות שלך היא`, `n-${balanceInShekels}`, `t-שקלים`,
       ...subEndParts, ...licExpParts,
@@ -239,6 +242,10 @@ export async function processIvrFlow(clientData, params, token, env) {
     
     if (lic_confirms.includes('*')) return "&"; 
 
+    // חידוש רישיון מותר רק כשנותר חודש או פחות לתום התוקף (או שכבר פג)
+    const licBlock = licenceRenewBlock(clientData.licenceExp);
+    if (licBlock) return `id_list_message=${licBlock}`;
+
     let licAcceptances = lic_confirms.filter(v => v === '1').length;
     isAmountAccepted = licAcceptances > amountCancels;
 
@@ -272,29 +279,103 @@ export async function processIvrFlow(clientData, params, token, env) {
     licDates = { startDate: currentLicDate.toISOString(), endDate: newLicDate.toISOString() };
   }
 
+  finalAmountAgorot = Math.round(finalAmountAgorot);
   if (finalAmountAgorot === 0) {
     return `id_list_message=t-אין סכום לתשלום`;
   }
 
-  // 🧪 ניסוי — כיסוי מלא מהזיכוי (מנוי חודשי בלבד): אם יש test=yes והזיכוי מכסה את כל מחיר המנוי,
-  // לא מבקשים אשראי בכלל. לפי המתכון שאומת: מעדכנים את תאריך המנוי (מה שהשרת החזיר) ומורידים מהזיכוי.
-  if (isTest && paymentItemType === 1 && finalAmountAgorot > 0 && (clientData.lastTempBalance || 0) >= finalAmountAgorot) {
-    const okDate = await setSubscriptionEndDate(actualClientId, null, subDates.endDate, token, params.club);
-    if (!okDate) {
-      return `id_list_message=t-שים לב.t-זהו ניסוי בשלוחה.t-עדכון תאריך המנוי נכשל`;
+  let actionName = "";
+  if (paymentItemType === 2) actionName = "טעינת פעימות";
+  else if (paymentItemType === 1) actionName = "חידוש מנוי חודשי";
+  else if (paymentItemType === 6) actionName = "חידוש רישיון שנתי";
+  const periodDates = paymentItemType === 1 ? subDates : (paymentItemType === 6 ? licDates : {});
+
+  // ------------------------------------------------------------------
+  // יתרה זמנית (זיכוי): הלקוח בוחר אם לנצל אותה. לא חובה.
+  // ------------------------------------------------------------------
+  const tempBalAgorot = Math.max(0, Math.round(clientData.lastTempBalance || 0));
+  const canUseTemp = tempBalAgorot > 0 && [1, 2, 6].includes(paymentItemType);
+  const temp_uses = getAllParams(params, 'temp_use');
+  if (temp_uses.includes('*')) return "&";
+  const tempAnswers = temp_uses.filter(v => v === '1' || v === '2');
+  let useTemp = false;
+
+  if (canUseTemp) {
+    if (tempAnswers.length <= amountCancels) {
+      const usable = Math.min(tempBalAgorot, finalAmountAgorot);
+      const rest = finalAmountAgorot - usable;
+      const parts = [
+        `t-יש לכם זיכוי ביתרה הזמנית בסך`, moneyTts(tempBalAgorot),
+        `t-אינכם חייבים לנצל אותו`,
+        `t-לניצול הזיכוי הקישו 1`,
+        `t-במקרה זה ינוכו מהזיכוי`, moneyTts(usable),
+        ...(rest > 0 ? [`t-ויתרת התשלום בסך`, moneyTts(rest), `t-תחויב בכרטיס אשראי`] : [`t-ולא יתבצע חיוב בכרטיס אשראי`]),
+        `t-לתשלום מלא בכרטיס אשראי בסך`, moneyTts(finalAmountAgorot), `t-ללא ניצול הזיכוי הקישו 2`
+      ];
+      return `read=${parts.join(".")}=temp_use_${temp_uses.length + 1},,1,,,NO,,,,12*,,,,,no`;
     }
-    const okDed = await mkBalanceOp(actualClientId, actualClubId, 2, -finalAmountAgorot, token, params.club);
-    const toD = formatDateIL(subDates.endDate);
-    return `id_list_message=t-שים לב.t-זהו ניסוי בשלוחה.t-המנוי חודש מהזיכוי עד תאריך.dateH-${toD ? toD.formatted : ""}.t-נוכו.n-${finalAmountAgorot / 100}.t-שקלים מהזיכוי${okDed ? "" : ".t-אך ההורדה מהזיכוי נכשלה"}.t-ללא חיוב אשראי`;
+    useTemp = tempAnswers[tempAnswers.length - 1] === '1';
   }
 
-  // 🧪 ניסוי — כיסוי מלא מהזיכוי (פעימות): מורידים מהזיכוי ומוסיפים לפעימות, בלי אשראי בכלל.
-  if (isTest && paymentItemType === 2 && finalAmountAgorot > 0 && (clientData.lastTempBalance || 0) >= finalAmountAgorot) {
-    const dedOk = await mkBalanceOp(actualClientId, actualClubId, 2, -finalAmountAgorot, token, params.club);  // זיכוי יורד
-    const addOk = await mkBalanceOp(actualClientId, actualClubId, 1, finalAmountAgorot, token, params.club);   // פעימות עולות
-    return `id_list_message=t-שים לב.t-זהו ניסוי בשלוחה.t-נטענו.n-${finalAmountAgorot / 100}.t-שקלים פעימות מהזיכוי${(dedOk && addOk) ? "" : ".t-אך פעולה נכשלה"}.t-ללא חיוב אשראי`;
+  const tempUsedAgorot = useTemp ? Math.min(tempBalAgorot, finalAmountAgorot) : 0;
+  const chargeAgorot = finalAmountAgorot - tempUsedAgorot;
+  const paymentMethod = tempUsedAgorot > 0 ? (chargeAgorot > 0 ? 'mixed' : 'temp_balance') : 'card';
+
+  const logBase = {
+    clubId: params.club, clientId: actualClientId, amountAgorot: finalAmountAgorot,
+    callerPhone: params.ApiPhone || "", clientName: cleanText(`${clientData.firstName || ""} ${clientData.lastName || ""}`),
+    personalId: clientData.personalId || "", clientPhone: clientData.phone || null,
+    itemType: paymentItemType, startDate: periodDates.startDate, endDate: periodDates.endDate,
+    source: 'phone', paymentMethod, tempUsedAgorot, cardAmountAgorot: chargeAgorot, tempBalanceBeforeAgorot: tempBalAgorot
+  };
+
+  // ------------------------------------------------------------------
+  // הזיכוי מכסה את כל הסכום - בלי כרטיס אשראי בכלל
+  // ------------------------------------------------------------------
+  if (useTemp && chargeAgorot === 0) {
+    const U = tempUsedAgorot;
+    let failMsg = null, dedOk = false;
+
+    if (paymentItemType === 2) {
+      dedOk = await mkBalanceOp(actualClientId, actualClubId, 2, -U, token, params.club);   // זיכוי יורד
+      if (!dedOk) failMsg = "ניצול הזיכוי נכשל";
+      else {
+        const addOk = await mkBalanceOp(actualClientId, actualClubId, 1, U, token, params.club); // פעימות עולות
+        if (!addOk) {
+          await mkBalanceOp(actualClientId, actualClubId, 2, U, token, params.club);           // מחזירים את הזיכוי
+          dedOk = false; failMsg = "טעינת הפעימות נכשלה והזיכוי הוחזר";
+        }
+      }
+    } else {
+      // מנוי / רישיון: מעדכנים תאריך, מוודאים מול השרת שהתעדכן, ורק אז מורידים מהזיכוי
+      const renewed = await renewPeriod(paymentItemType, clientData, periodDates, token, params.club);
+      if (!renewed.ok) failMsg = paymentItemType === 1 ? "עדכון תאריך המנוי נכשל" : "עדכון תאריך הרישיון נכשל";
+      else {
+        dedOk = await mkBalanceOp(actualClientId, actualClubId, 2, -U, token, params.club);
+        if (!dedOk) failMsg = "החידוש בוצע אך ההורדה מהזיכוי נכשלה";
+      }
+    }
+
+    const after = await fetchClient(actualClientId, token, params.club);
+    const remain = after && after.lastTempBalance != null ? Math.max(0, Math.round(after.lastTempBalance)) : (tempBalAgorot - (dedOk ? U : 0));
+    const productOk = failMsg === null || failMsg === "החידוש בוצע אך ההורדה מהזיכוי נכשלה";
+
+    await logPurchase(env, { ...logBase, success: productOk, message: failMsg || "הצלחה", cardLast4: null,
+      tempUsedAgorot: dedOk ? U : 0, tempDeductOk: dedOk, tempBalanceAfterAgorot: remain, cardAmountAgorot: 0 });
+
+    if (!productOk) {
+      return `id_list_message=t-${failMsg}.t-לא נוכה דבר מהזיכוי ולא בוצע חיוב.t-ניתן לנסות שוב או לשלם בכרטיס אשראי`;
+    }
+    const parts = [`t-${actionName}`, `t-בוצע בהצלחה מתוך הזיכוי`, `t-נוכו מהזיכוי`, moneyTts(U), `t-ללא חיוב בכרטיס אשראי`];
+    parts.push(...periodTts(paymentItemType, periodDates));
+    if (!dedOk) parts.push(`t-שימו לב`, `t-אירעה שגיאה בעדכון יתרת הזיכוי`);
+    else parts.push(...remainTts(remain));
+    return `id_list_message=${parts.join(".")}`;
   }
 
+  // ------------------------------------------------------------------
+  // תשלום בכרטיס אשראי (מלא, או רק ההפרש אחרי הזיכוי)
+  // ------------------------------------------------------------------
   const ccNumCancels = cc_exps.filter(v => v === '*').length + fail_retries.length;
   let validCcNumbers = cc_numbers.filter(v => v !== '*' && isValidLuhn(v));
   let isCcNumValid = validCcNumbers.length > ccNumCancels;
@@ -309,6 +390,7 @@ export async function processIvrFlow(clientData, params, token, env) {
         msg = "t-מספר כרטיס שגוי.m-1422";
       }
     }
+    if (msg === "m-1422" && canUseTemp) msg = `t-חיוב בכרטיס אשראי בסך.${moneyTts(chargeAgorot)}.m-1422`;
     return `read=${msg}=cc_number_${nextIdx},,16,,,NO,,,,,,,,,no`;
   }
 
@@ -334,83 +416,158 @@ export async function processIvrFlow(clientData, params, token, env) {
   let isCcCvvValid = validCcCvvs.length > ccCvvCancels;
   let currentCcCvv = isCcCvvValid ? validCcCvvs[validCcCvvs.length - 1] : null;
 
-  if (isCcCvvValid) {
-    // 🧪 ניסוי יתרה זמנית — פעיל רק כשמימות המשיח נשלח test=yes.
-    // מנוי/פעימות: מנכים קודם את הזיכוי, מחייבים באשראי רק את ההפרש, ואחרי חיוב מוצלח
-    // מורידים מהזיכוי (ובפעימות — גם מוסיפים לפעימות את החלק מהזיכוי). בלי test=yes — רגיל לגמרי.
-    const tempBalAgorot = Math.max(0, clientData.lastTempBalance || 0);
-    let tempUsedAgorot = 0;
-    let chargeAgorot = finalAmountAgorot;
-    if (isTest && (paymentItemType === 1 || paymentItemType === 2) && tempBalAgorot > 0 && finalAmountAgorot > 0) {
-      tempUsedAgorot = Math.min(tempBalAgorot, finalAmountAgorot);
-      chargeAgorot = finalAmountAgorot - tempUsedAgorot;
-    }
-
-    const paymentPayload = {
-      payments: [{ clientId: actualClientId, clubId: actualClubId, amount: chargeAgorot, paymentType: 1, creditCardNumber: currentCcNumber, expDate: currentCcExp, cvv: currentCcCvv, personalId: "" }],
-      purchaseItems: [{
-        transactionType: 1,
-        itemType: paymentItemType,
-        clientId: actualClientId,
-        clubId: actualClubId,
-        price: chargeAgorot,
-        qty: 1,
-        totalPrice: chargeAgorot
-      }],
-      IsAdminUser: true, clientId: actualClientId, clubId: actualClubId, amount: chargeAgorot
-    };
-
-    if (paymentItemType === 2) {
-      paymentPayload.purchaseItems[0].moneyValue = chargeAgorot;
-    } else if (paymentItemType === 1) {
-      paymentPayload.purchaseItems[0].startDate = subDates.startDate;
-      paymentPayload.purchaseItems[0].endDate = subDates.endDate;
-    }
-
-    let actionName = "";
-    if (paymentItemType === 2) actionName = "פעימות";
-    else if (paymentItemType === 1) actionName = "מנוי חודשי";
-    else if (paymentItemType === 6) actionName = "חידוש רישיון";
-
-    const periodDates = paymentItemType === 1 ? subDates : (paymentItemType === 6 ? licDates : {});
-    const payRes = await executePayment(paymentPayload, chargeAgorot, params, clientData, token, env, {
-      itemType: paymentItemType, startDate: periodDates.startDate, endDate: periodDates.endDate,
-      cardLast4: String(currentCcNumber || '').slice(-4)
-    });
-
-    if (payRes.isSuccess) {
-      // 🧪 ניסוי: אחרי חיוב מוצלח — מורידים מהזיכוי את מה שנוצל (ובפעימות גם מוסיפים לפעימות)
-      let tempNote = "";
-      if (isTest && tempUsedAgorot > 0) {
-        const dedOk = await mkBalanceOp(actualClientId, actualClubId, 2, -tempUsedAgorot, token, params.club);  // זיכוי יורד
-        let addOk = true;
-        if (paymentItemType === 2) {  // פעימות: מוסיפים לפעימות את החלק ששולם מהזיכוי (במנוי אין צורך — החיוב כבר מפעיל אותו)
-          addOk = await mkBalanceOp(actualClientId, actualClubId, 1, tempUsedAgorot, token, params.club);
-        }
-        tempNote = `.t-מתוכם.n-${tempUsedAgorot / 100}.t-שקלים מהזיכוי.t-ו.n-${chargeAgorot / 100}.t-שקלים באשראי${(dedOk && addOk) ? "" : ".t-אך פעולת הזיכוי נכשלה"}`;
-      }
-      const testPrefix = isTest ? `t-שים לב.t-זהו ניסוי בשלוחה.` : "";
-      return `id_list_message=${testPrefix}t-בוצע בהצלחה תשלום.t-עבור.t-${actionName}.t-על סך.n-${finalAmountAgorot / 100}.t-שקלים${tempNote}`;
-    } else {
-      const nextRetryIdx = fail_retries.length + 1;
-      
-      let retryMsg = `read=t-התשלום נכשל.t-השגיאה מהסליקה היא.t-${payRes.message}.t-להקשת אשראי מחדש הקישו 1`;
-      
-      let allowed = "1*";
-      if (paymentItemType === 2) {
-        retryMsg += `.t-לבחירת סכום אחר הקישו 2`;
-        allowed = "12*";
-      }
-      retryMsg += `.t-לחזרה לתפריט הראשי הקישו כוכבית=fail_retry_${nextRetryIdx},,1,,,NO,,,,${allowed},,,,,no`;
-      return retryMsg;
-    }
-  } else {
+  if (!isCcCvvValid) {
     const nextIdx = cc_cvvs.length + 1;
     return `read=m-1428=cc_cvv_${nextIdx},,4,3,,NO,,,,,,,,,no`;
   }
+
+  const paymentPayload = {
+    payments: [{ clientId: actualClientId, clubId: actualClubId, amount: chargeAgorot, paymentType: 1, creditCardNumber: currentCcNumber, expDate: currentCcExp, cvv: currentCcCvv, personalId: "" }],
+    purchaseItems: [{
+      transactionType: 1,
+      itemType: paymentItemType,
+      clientId: actualClientId,
+      clubId: actualClubId,
+      price: chargeAgorot,
+      qty: 1,
+      totalPrice: chargeAgorot
+    }],
+    IsAdminUser: true, clientId: actualClientId, clubId: actualClubId, amount: chargeAgorot
+  };
+
+  if (paymentItemType === 2) {
+    paymentPayload.purchaseItems[0].moneyValue = chargeAgorot;
+  } else if (paymentItemType === 1) {
+    paymentPayload.purchaseItems[0].startDate = subDates.startDate;
+    paymentPayload.purchaseItems[0].endDate = subDates.endDate;
+  }
+
+  const cardLast4 = String(currentCcNumber || '').slice(-4);
+  const payRes = await executePayment(paymentPayload, token, params.club);
+
+  if (!payRes.isSuccess) {
+    await logPurchase(env, { ...logBase, success: false, message: payRes.message, cardLast4,
+      tempUsedAgorot: 0, tempDeductOk: null, tempBalanceAfterAgorot: tempBalAgorot });
+
+    const nextRetryIdx = fail_retries.length + 1;
+    let retryMsg = `read=t-התשלום נכשל.t-השגיאה מהסליקה היא.t-${payRes.message}.t-להקשת אשראי מחדש הקישו 1`;
+    let allowed = "1*";
+    if (paymentItemType === 2) {
+      retryMsg += `.t-לבחירת סכום אחר הקישו 2`;
+      allowed = "12*";
+    }
+    retryMsg += `.t-לחזרה לתפריט הראשי הקישו כוכבית=fail_retry_${nextRetryIdx},,1,,,NO,,,,${allowed},,,,,no`;
+    return retryMsg;
+  }
+
+  // החיוב הצליח. אם נבחר ניצול זיכוי - מורידים ממנו את החלק שנוצל
+  let tempOk = null;       // null = לא נוצל זיכוי
+  let productNote = null;  // הערה אם המנוי/הרישיון לא התעדכן
+  if (tempUsedAgorot > 0) {
+    if (paymentItemType === 2) {
+      const dedOk = await mkBalanceOp(actualClientId, actualClubId, 2, -tempUsedAgorot, token, params.club);
+      tempOk = false;
+      if (dedOk) {
+        const addOk = await mkBalanceOp(actualClientId, actualClubId, 1, tempUsedAgorot, token, params.club);
+        if (addOk) tempOk = true;
+        else await mkBalanceOp(actualClientId, actualClubId, 2, tempUsedAgorot, token, params.club); // מחזירים את הזיכוי
+      }
+    } else {
+      // מוודאים מול השרת שהמנוי/הרישיון התחדש. אם לא - מחדשים ידנית ומוודאים שוב
+      let renewed = await verifyRenewed(paymentItemType, clientData, token, params.club);
+      if (!renewed) renewed = (await renewPeriod(paymentItemType, clientData, periodDates, token, params.club)).ok;
+      if (renewed) tempOk = await mkBalanceOp(actualClientId, actualClubId, 2, -tempUsedAgorot, token, params.club);
+      else { tempOk = false; productNote = paymentItemType === 1 ? "המנוי לא התעדכן" : "הרישיון לא התעדכן"; }
+    }
+  }
+
+  let remain = tempBalAgorot;
+  if (tempBalAgorot > 0) {
+    const after = await fetchClient(actualClientId, token, params.club);
+    remain = after && after.lastTempBalance != null ? Math.max(0, Math.round(after.lastTempBalance)) : (tempBalAgorot - (tempOk ? tempUsedAgorot : 0));
+  }
+
+  const usedNow = tempOk ? tempUsedAgorot : 0;
+  const logMsg = productNote ? `החיוב בוצע אך ${productNote}` : (tempOk === false ? "החיוב בוצע אך ניצול הזיכוי נכשל" : "הצלחה");
+  await logPurchase(env, { ...logBase, success: true, message: logMsg, cardLast4,
+    paymentMethod: usedNow > 0 ? 'mixed' : 'card', tempUsedAgorot: usedNow,
+    amountAgorot: usedNow > 0 ? finalAmountAgorot : chargeAgorot,
+    tempDeductOk: tempOk, tempBalanceAfterAgorot: remain });
+
+  const parts = [`t-${actionName}`, `t-בוצע בהצלחה`];
+  if (usedNow > 0) parts.push(`t-נוכו מהזיכוי`, moneyTts(usedNow), `t-וחויבו בכרטיס האשראי`, moneyTts(chargeAgorot));
+  else parts.push(`t-חויבו בכרטיס האשראי`, moneyTts(chargeAgorot));
+  if (!productNote) parts.push(...periodTts(paymentItemType, periodDates));
+  if (productNote) parts.push(`t-שימו לב`, `t-${productNote} במערכת`, `t-הזיכוי לא נוצל`, `t-נא לפנות להנהלת המקווה`);
+  else if (tempOk === false) parts.push(`t-שימו לב`, `t-ניצול הזיכוי לא הצליח והזיכוי נשאר בעינו`);
+  if (tempBalAgorot > 0) parts.push(...remainTts(remain));
+  return `id_list_message=${parts.join(".")}`;
 }
 
-// 🧪 עדכון תאריך סיום המנוי — PATCH /Client/{id}/SubscriptionDates (כמו שאומת ב-capture).
+// סכום באגורות -> הקראה (שקלים ואגורות, בלי נקודה עשרונית שמפרידה בין קטעים)
+function moneyTts(agorot) {
+  const a = Math.max(0, Math.round(agorot || 0));
+  const sh = Math.floor(a / 100), ag = a % 100;
+  if (!ag) return `n-${sh}.t-שקלים`;
+  if (!sh) return `n-${ag}.t-אגורות`;
+  return `n-${sh}.t-שקלים ו.n-${ag}.t-אגורות`;
+}
+
+function remainTts(remainAgorot) {
+  return remainAgorot > 0
+    ? [`t-יתרת הזיכוי שנשארה לכם היא`, moneyTts(remainAgorot)]
+    : [`t-לא נשארה לכם יתרה בזיכוי`];
+}
+
+function periodTts(itemType, period) {
+  const d = formatDateIL(period && period.endDate);
+  if (!d) return [];
+  if (itemType === 1) return [`t-המנוי בתוקף עד`, `dateH-${d.formatted}`];
+  if (itemType === 6) return [`t-הרישיון בתוקף עד`, `dateH-${d.formatted}`];
+  return [];
+}
+
+async function fetchClient(clientId, token, club) {
+  try {
+    const r = await fetch(`${BASE_URL}/Client/${clientId}`, { headers: { "Authorization": `Bearer ${token}`, "clubExternalId": club } });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
+// האם תאריך הסיום התקדם לפחות 20 יום (מנוי) / 300 יום (רישיון) לעומת לפני
+function advanced(oldDate, newDate, minDays) {
+  const n = newDate ? new Date(newDate).getTime() : NaN;
+  if (isNaN(n)) return false;
+  const o = oldDate ? new Date(oldDate).getTime() : NaN;
+  const base = isNaN(o) ? Date.now() : Math.max(o, 0);
+  return n - base >= minDays * 86400000 || (isNaN(o) && n > Date.now());
+}
+
+// בדיקה מול השרת שהמנוי / הרישיון התחדש
+async function verifyRenewed(itemType, clientBefore, token, club) {
+  const after = await fetchClient(clientBefore.id, token, club);
+  if (!after) return false;
+  return itemType === 1
+    ? advanced(clientBefore.subscriptionEndDate, after.subscriptionEndDate, 20)
+    : advanced(clientBefore.licenceExp, after.licenceExp, 300);
+}
+
+// חידוש תאריך בלי חיוב: מנוי - SubscriptionDates, רישיון - עדכון licenceExp. תמיד מאומת מול השרת אחרי העדכון
+async function renewPeriod(itemType, clientData, period, token, club) {
+  if (!period || !period.endDate) return { ok: false };
+  if (itemType === 1) {
+    await setSubscriptionEndDate(clientData.id, null, period.endDate, token, club);
+  } else {
+    await fetch(`${BASE_URL}/Client/${clientData.id}`, {
+      method: 'PATCH',
+      headers: { "Authorization": `Bearer ${token}`, "clubExternalId": club, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...clientData, licenceExp: period.endDate })
+    });
+  }
+  return { ok: await verifyRenewed(itemType, clientData, token, club) };
+}
+
+// עדכון תאריך סיום המנוי — PATCH /Client/{id}/SubscriptionDates (כמו שאומת ב-capture).
 // endDate = מה שהשרת החזיר ב-GetRenewSubscriptionStartAndEndDatesAndPrice (לא מנחשים — השרת יודע).
 async function setSubscriptionEndDate(clientId, startDate, endDate, token, club) {
   const r = await fetch(`${BASE_URL}/Client/${clientId}/SubscriptionDates`, {
@@ -421,7 +578,7 @@ async function setSubscriptionEndDate(clientId, startDate, endDate, token, club)
   return r.ok;
 }
 
-// 🧪 פעולת יתרה במקווה בלי אשראי (payments:[]) — moneyValue חתום באגורות (+ מוסיף, − מוריד).
+// פעולת יתרה במקווה בלי אשראי (payments:[]) — moneyValue חתום באגורות (+ מוסיף, − מוריד).
 // transactionType: 2 = זיכוי (יתרה זמנית) · 1 = פעימות (balance). itemType תמיד 2. (מאומת ב-captures.)
 async function mkBalanceOp(clientId, clubId, transactionType, moneyValueAgorot, token, club) {
   const payload = {
@@ -439,33 +596,31 @@ async function mkBalanceOp(clientId, clubId, transactionType, moneyValueAgorot, 
   return r.ok && (res.isSuccess !== false);
 }
 
-async function executePayment(paymentPayload, amountAgorot, params, clientData, token, env, meta = {}) {
-  const amountShekels = amountAgorot / 100;
-  const apiPhone = params.ApiPhone || "";
-  const clientName = cleanText(`${clientData.firstName || ""} ${clientData.lastName || ""}`);
-  const personalId = clientData.personalId || "";
-
+// חיוב בכרטיס אשראי. הרישום להיסטוריה נעשה ע"י הקורא, עם כל פרטי הזיכוי
+async function executePayment(paymentPayload, token, club) {
   const payReq = await fetch(`${BASE_URL}/Client/AdminPurchase`, {
     method: 'POST',
-    headers: { "Authorization": `Bearer ${token}`, "clubExternalId": params.club, "Content-Type": "application/json" },
+    headers: { "Authorization": `Bearer ${token}`, "clubExternalId": club, "Content-Type": "application/json" },
     body: JSON.stringify(paymentPayload)
   });
 
-  const payRes = await payReq.json();
-  
-  let cleanedMessage = "שגיאה לא ידועה";
-  if (!payRes.isSuccess) {
-    cleanedMessage = cleanText(payRes.message || "שגיאה בחיוב");
+  let payRes = {};
+  try { payRes = await payReq.json(); } catch (e) {}
+
+  const ok = !!(payReq.ok && payRes.isSuccess);
+  return { isSuccess: ok, message: ok ? "הצלחה" : cleanText(payRes.message || "שגיאה בחיוב") };
+}
+
+// מחזיר הודעה אם אסור לחדש את הרישיון כרגע, אחרת null
+export function licenceRenewBlock(licenceExp, now = new Date()) {
+  if (!licenceExp) return null;
+  const exp = new Date(licenceExp);
+  if (isNaN(exp.getTime())) return null;
+  const d = formatDateIL(licenceExp);
+  if (d && d.year >= 2124) return `t-הרישיון שלכם בתוקף ללא הגבלה.t-אין צורך בחידוש`;
+  const limit = new Date(now); limit.setMonth(limit.getMonth() + 1);
+  if (exp > limit) {
+    return `t-ניתן לחדש את הרישיון רק כאשר נותר חודש או פחות לתום התוקף.t-תוקף הרישיון שלכם הוא עד.dateH-${d ? d.formatted : ""}`;
   }
-
-  const logMsg = payRes.isSuccess ? "הצלחה" : cleanedMessage;
-  
-  await logPurchase(env, {
-    clubId: params.club, clientId: clientData.id, amountAgorot, success: !!payRes.isSuccess, message: logMsg,
-    callerPhone: apiPhone, clientName, personalId, clientPhone: clientData.phone || null,
-    itemType: meta.itemType, startDate: meta.startDate, endDate: meta.endDate, cardLast4: meta.cardLast4,
-    source: 'phone'
-  });
-
-  return { isSuccess: payRes.isSuccess, message: cleanedMessage };
+  return null;
 }

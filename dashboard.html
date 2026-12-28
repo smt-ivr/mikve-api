@@ -283,6 +283,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
           <div class="field"><label>מערכת</label><select id="hf-system"><option value="">כל המערכות</option></select></div>
           <div class="field"><label>חיפוש (שם / ת״ז / טלפון / מזהה)</label><input type="text" id="hf-search"></div>
           <div class="field hf-p"><label>סוג רכישה</label><select id="hf-type"><option value="">הכל</option><option value="credit">טעינת פעימות</option><option value="subscription">חידוש מנוי</option><option value="license">חידוש רישיון</option></select></div>
+          <div class="field hf-p"><label>אמצעי תשלום</label><select id="hf-paymethod"><option value="">הכל</option><option value="uses_temp">כולל יתרה זמנית</option><option value="temp_balance">יתרה זמנית בלבד</option><option value="mixed">יתרה זמנית + אשראי</option><option value="card">אשראי בלבד</option></select></div>
           <div class="field hf-t hidden"><label>פעולה</label><select id="hf-action"><option value="">הכל</option><option value="openGate">פתיחת דלת</option><option value="reload">ריענון</option><option value="reboot">הפעלה מחדש</option><option value="checkUpdates">בדיקת עדכונים</option></select></div>
           <div class="field hf-a hidden"><label>סוג שינוי</label><select id="hf-event"><option value="">הכל</option><option value="card">כרטיס אשראי (הוספה/מחיקה)</option><option value="card_added">הוספת כרטיס</option><option value="card_deleted">מחיקת כרטיס</option><option value="auto_renew_subscription">חידוש מנוי אוטומטי</option><option value="auto_renew_license">חידוש רישיון אוטומטי</option><option value="auto_credit">טעינת פעימות אוטומטית</option><option value="client_updated">עדכון פרטי לקוח</option></select></div>
           <div class="field"><label>סטטוס</label><select id="hf-status"><option value="">הכל</option><option value="SUCCESS">הצלחה</option><option value="FAILED">נכשל</option></select></div>
@@ -665,7 +666,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
   function histFilters() {
     var f = { from: $("hf-from").value, to: $("hf-to").value, club_id: $("hf-system").value, search: $("hf-search").value.trim(),
       status: $("hf-status").value, source: $("hf-source").value, limit: hist.limit, offset: hist.offset };
-    if (hist.tab === "purchases") f.type = $("hf-type").value; else if (hist.tab === "terminals") f.action = $("hf-action").value; else f.event = $("hf-event").value;
+    if (hist.tab === "purchases") { f.type = $("hf-type").value; f.payment_method = $("hf-paymethod").value; } else if (hist.tab === "terminals") f.action = $("hf-action").value; else f.event = $("hf-event").value;
     return Object.keys(f).filter(function (k) { return f[k] !== "" && f[k] != null; }).map(function (k) { return k + "=" + encodeURIComponent(f[k]); }).join("&");
   }
   function fmtShortDate(v) { if (!v) return ""; var d = new Date(v); return isNaN(d) ? esc(v) : d.toLocaleDateString("he-IL"); }
@@ -680,6 +681,15 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
       '<span class="cell-sub">מזהה: <span class="mono">' + esc(c.id || "—") + "</span>" + (c.personal_id ? ' · ת״ז: <span class="mono">' + esc(c.personal_id) + "</span>" : "") + "</span>" +
       (c.phone ? '<span class="cell-sub mono">' + esc(c.phone) + "</span>" : "") +
       (c.matched_by ? '<span class="cell-sub">זוהה לפי טלפון המתקשר</span>' : "");
+  }
+  function payBreakdown(pay) {
+    if (!pay || pay.method === "card" || !pay.method) return "";
+    var out = pay.method === "temp_balance" ? '<span class="chip blue">מהיתרה הזמנית</span>' : '<span class="chip blue">יתרה זמנית + אשראי</span>';
+    out += '<span class="cell-sub">מהיתרה הזמנית: ' + money(pay.temp_balance_used_agorot) + "</span>";
+    if (pay.method === "mixed") out += '<span class="cell-sub">באשראי: ' + money(pay.card_amount_agorot) + "</span>";
+    if (pay.temp_balance_after_agorot != null) out += '<span class="cell-sub">נשאר ביתרה הזמנית: ' + money(pay.temp_balance_after_agorot) + "</span>";
+    if (pay.temp_balance_deducted === false) out += '<span class="cell-sub" style="color:var(--danger)">ההורדה מהיתרה הזמנית נכשלה</span>';
+    return out;
   }
   function statusCell(ok, msg) { return '<span class="chip ' + (ok ? "ok" : "bad") + '">' + (ok ? "הצלחה" : "נכשל") + "</span>" + (!ok && msg ? '<span class="cell-sub">' + esc(msg) + "</span>" : ""); }
 
@@ -703,10 +713,10 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
       $("history-body").innerHTML = rows.length ? rows.map(function (p) {
         var period = p.item.start_date || p.item.end_date ? '<span class="cell-sub">' + fmtShortDate(p.item.start_date) + " – " + fmtShortDate(p.item.end_date) + "</span>" : "";
         return '<tr><td class="nowrap">' + fmtDate(p.date) + "</td><td>" + esc(p.system.label || p.system.club_id) + "</td><td>" + clientCell(p.client) +
-          "</td><td>" + esc(p.item.name || "לא ידוע (רשומה ישנה)") + period + '</td><td class="nowrap"><b>' + money(p.amount.agorot) + "</b></td><td class='mono'>" +
+          "</td><td>" + esc(p.item.name || "לא ידוע (רשומה ישנה)") + period + '</td><td class="nowrap"><b>' + money(p.amount.agorot) + "</b>" + payBreakdown(p.payment) + "</td><td class='mono'>" +
           (p.payment.card_last4 ? "•••• " + esc(p.payment.card_last4) : "—") + "</td><td>" + sourceCell(p.source) + "</td><td>" + statusCell(p.payment.success, p.payment.message) + "</td></tr>";
       }).join("") : emptyRow(8, "לא נמצאו רכישות");
-      $("history-stats").innerHTML = '<div class="stat"><small>רכישות שנמצאו</small><div>' + d.total + '</div></div><div class="stat"><small>סה״כ חיובים שהצליחו</small><div>' + money(d.total_success_agorot) + "</div></div>";
+      $("history-stats").innerHTML = '<div class="stat"><small>רכישות שנמצאו</small><div>' + d.total + '</div></div><div class="stat"><small>סה״כ שהצליחו</small><div>' + money(d.total_success_agorot) + '</div></div><div class="stat"><small>מתוכם באשראי</small><div>' + money(d.total_card_agorot) + '</div></div><div class="stat"><small>מתוכם מהיתרה הזמנית</small><div>' + money(d.total_temp_balance_agorot) + "</div></div>";
     } else {
       $("history-head").innerHTML = "<tr><th>תאריך</th><th>מערכת</th><th>מסוף</th><th>פעולה</th><th>מי ביצע</th><th>מקור</th><th>סטטוס</th></tr>";
       $("history-body").innerHTML = rows.length ? rows.map(function (l) {
@@ -769,8 +779,10 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
         lines = d.changes.map(function (c) { var x = c.details; return [c.date, c.system.label, c.client.id, c.client.name, c.client.personal_id, c.client.phone, c.event.name, x.card_last4,
           x.amount_agorot != null ? x.amount_agorot / 100 : "", x.previous_amount_agorot != null ? x.previous_amount_agorot / 100 : "", c.source.channel, c.source.caller_phone, c.source.api_key, c.status, c.message]; });
       } else if (isP) {
-        head = ["תאריך", "מערכת", "מזהה לקוח", "שם לקוח", "ת.ז", "טלפון לקוח", "מה נרכש", "מתאריך", "עד תאריך", "סכום (₪)", "4 ספרות כרטיס", "מקור", "טלפון מתקשר", "מפתח API", "סטטוס", "הודעה"];
-        lines = d.purchases.map(function (p) { return [p.date, p.system.label, p.client.id, p.client.name, p.client.personal_id, p.client.phone, p.item.name, p.item.start_date, p.item.end_date, p.amount.shekels, p.payment.card_last4, p.source.channel, p.source.caller_phone, p.source.api_key, p.payment.status, p.payment.message]; });
+        head = ["תאריך", "מערכת", "מזהה לקוח", "שם לקוח", "ת.ז", "טלפון לקוח", "מה נרכש", "מתאריך", "עד תאריך", "סכום כולל (₪)", "אמצעי תשלום", "באשראי (₪)", "מהיתרה הזמנית (₪)", "יתרה זמנית אחרי (₪)", "4 ספרות כרטיס", "מקור", "טלפון מתקשר", "מפתח API", "סטטוס", "הודעה"];
+        var PM = { card: "אשראי", temp_balance: "יתרה זמנית", mixed: "יתרה זמנית + אשראי" };
+        lines = d.purchases.map(function (p) { var y = p.payment; return [p.date, p.system.label, p.client.id, p.client.name, p.client.personal_id, p.client.phone, p.item.name, p.item.start_date, p.item.end_date, p.amount.shekels,
+          PM[y.method] || y.method, (y.card_amount_agorot || 0) / 100, (y.temp_balance_used_agorot || 0) / 100, y.temp_balance_after_agorot != null ? y.temp_balance_after_agorot / 100 : "", y.card_last4, p.source.channel, p.source.caller_phone, p.source.api_key, p.payment.status, p.payment.message]; });
       } else {
         head = ["תאריך", "מערכת", "מזהה מסוף", "שם מסוף", "פעולה", "מזהה לקוח", "שם לקוח", "ת.ז", "מקור", "טלפון מתקשר", "מפתח API", "סטטוס"];
         lines = d.logs.map(function (l) { var c = l.client || {}; return [l.date, l.system.label, l.terminal.id, l.terminal.name, l.action.name, c.id, c.name, c.personal_id, l.source.channel, l.source.caller_phone, l.source.api_key, l.status]; });
