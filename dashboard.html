@@ -50,6 +50,22 @@ code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace !imp
 #pass-login input{height:46px;border-radius:12px;background:#f8fafc;font-size:1rem;border-width:1.5px}
 #pass-login input:focus{background:#fff;box-shadow:0 0 0 4px rgba(37,99,235,.14)}
 #pass-login .btn{height:48px;border-radius:12px;font-size:1rem;font-weight:700;background:linear-gradient(180deg,#3b82f6,#2563eb);box-shadow:0 10px 24px -10px rgba(37,99,235,.8)}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-left:44px}
+.pw-eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:none;background:none;color:#94a3b8;cursor:pointer;border-radius:8px}
+.pw-eye:hover{color:var(--primary);background:#f1f5f9}
+.caps-warn{font-size:.8rem;color:#b45309;margin:-6px 0 10px;display:flex;align-items:center;gap:6px}
+.lg-ip{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.8rem;color:#94a3b8;margin-top:12px;min-height:20px}
+.top-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-inline-start:auto;margin-inline-end:12px}
+.badge-super{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;font-size:.78rem;font-weight:700}
+.badge-acting{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border-radius:99px;background:#fff7ed;color:#9a3412;border:1px solid #fdba74;font-size:.82rem;font-weight:600}
+.badge-acting button{border:none;background:#ea580c;color:#fff;border-radius:99px;padding:3px 10px;font-size:.75rem;font-weight:700;cursor:pointer}
+.acting-bar{background:#fff7ed;border-bottom:1px solid #fed7aa;color:#9a3412;font-size:.85rem;padding:8px 20px;display:flex;align-items:center;gap:8px}
+.adm-sub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.adm-sub h3{font-size:1.05rem;color:var(--strong)}
+.stat-mini{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;color:var(--muted);margin-left:10px;white-space:nowrap}
+.stat-mini b{color:var(--strong)}
+.g-badge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid var(--border);font-size:.62rem;font-weight:800;color:#4285f4;margin-right:4px}
 .lg-secure{margin-top:28px;padding-top:18px;border-top:1px solid #f1f5f9;font-size:.78rem;color:#94a3b8;display:flex;align-items:center;gap:7px}
 .lg-secure i{color:#10b981}
 
@@ -268,19 +284,20 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     <section class="lg-form">
       <div class="lg-mobile-logo"><i class="fa-solid fa-phone-volume"></i></div>
       <h1>כניסה למערכת</h1>
-      <p class="sub">התחברו עם חשבון Google או עם מייל וסיסמה</p>
+      <p class="sub">התחברו עם שם משתמש או מייל וסיסמה, או עם חשבון Google</p>
 
-      <div id="google-btn"></div>
-      <div id="login-msg" class="notice hidden" style="margin-top:14px"></div>
+      <div id="login-msg" class="notice hidden" style="margin-bottom:14px"></div>
+      <form id="pass-login">
+        <div class="field"><label>שם משתמש או מייל</label><input type="text" id="login-email" autocomplete="username" required dir="auto"></div>
+        <div class="field"><label>סיסמה</label><div class="pw-wrap"><input type="password" id="login-password" autocomplete="current-password" required><button type="button" class="pw-eye" id="pw-eye" title="הצגת הסיסמה" aria-label="הצגת הסיסמה"><i class="fa-regular fa-eye"></i></button></div></div>
+        <div class="caps-warn hidden" id="caps-warn"><i class="fa-solid fa-triangle-exclamation"></i> Caps Lock פועל</div>
+        <button class="btn btn-primary btn-block" type="submit" id="login-submit"><span>כניסה</span><i class="fa-solid fa-arrow-left"></i></button>
+      </form>
+      <div class="lg-ip hidden" id="ip-check"><i class="fa-solid fa-circle-notch fa-spin"></i> בודק כניסה לפי כתובת IP מורשית...</div>
 
       <div class="divider">או</div>
-      <button class="link-btn" id="toggle-pass-login"><i class="fa-regular fa-envelope"></i> כניסה עם מייל וסיסמה</button>
-      <form id="pass-login" class="hidden" style="margin-top:16px">
-        <div class="field"><label>דואר אלקטרוני</label><input type="email" id="login-email" autocomplete="username" required></div>
-        <div class="field"><label>סיסמה</label><input type="password" id="login-password" autocomplete="current-password" required></div>
-        <button class="btn btn-primary btn-block" type="submit"><span>כניסה</span><i class="fa-solid fa-arrow-left"></i></button>
-      </form>
-      <div class="lg-secure"><i class="fa-solid fa-shield-halved"></i> החיבור מאובטח</div>
+      <div id="google-btn"></div>
+      <div class="lg-secure"><i class="fa-solid fa-shield-halved"></i> החיבור מאובטח · כל ניסיון כניסה נרשם במערכת</div>
     </section>
   </div>
 </div>
@@ -297,7 +314,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
       <li class="need-history"><button data-view="history"><i class="fa-solid fa-clock-rotate-left"></i> היסטוריית פעולות</button></li>
       <li><button data-view="docs"><i class="fa-solid fa-book"></i> תיעוד API</button></li>
       <li class="section need-admin">ניהול</li>
-      <li class="need-admin"><button data-view="users"><i class="fa-solid fa-users"></i> לקוחות והרשאות</button></li>
+      <li class="need-admin"><button data-view="users"><i class="fa-solid fa-building-user"></i> מוסדות והרשאות</button></li>
       <li class="need-admin"><button data-view="all-tokens"><i class="fa-solid fa-network-wired"></i> כל המערכות</button></li>
       <li class="need-admin"><button data-view="all-keys"><i class="fa-solid fa-shield-halved"></i> כל מפתחות ה-API</button></li>
     </ul>
@@ -312,8 +329,10 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
   <main class="main">
     <header class="topbar">
       <div><h2 id="page-title">המערכות שלי</h2><p id="page-sub"></p></div>
+      <div class="top-badges" id="top-badges"></div>
       <button class="btn btn-ghost" id="menu-toggle"><i class="fa-solid fa-bars"></i></button>
     </header>
+    <div class="acting-bar hidden" id="acting-bar"><i class="fa-solid fa-user-secret"></i><span id="acting-text"></span></div>
     <div class="content-area">
 
     <!-- Systems -->
@@ -468,22 +487,67 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
 
     <!-- Admin: users -->
     <section data-section="users" class="hidden">
-      <div class="card">
-        <div class="card-head"><div><h3>הוספת לקוח</h3><p>לקוח יכול להתחבר עם גוגל באותו מייל. סיסמה היא אופציונלית.</p></div></div>
-        <form id="new-user" class="grid-form">
-          <div class="field"><label>שם מלא</label><input type="text" id="nu-name"></div>
-          <div class="field"><label>דואר אלקטרוני</label><input type="email" id="nu-email" required></div>
-          <div class="field"><label>סיסמה (אופציונלי)</label><input type="text" id="nu-pass"></div>
-          <div class="field"><label>מכסת מערכות</label><input type="number" id="nu-max" value="1" min="1"></div>
-          <button class="btn btn-primary" type="submit"><i class="fa-solid fa-user-plus"></i> הוסף</button>
-        </form>
+      <div class="tabs" id="adm-tabs">
+        <button class="tab active" data-tab="tenants"><i class="fa-solid fa-building"></i> מוסדות</button>
+        <button class="tab" data-tab="super"><i class="fa-solid fa-user-shield"></i> הרשאות מנהל-על</button>
+        <button class="tab" data-tab="log"><i class="fa-solid fa-right-to-bracket"></i> היסטוריית כניסות</button>
       </div>
-      <div class="card">
-        <div class="card-head"><h3>לקוחות</h3><input type="text" id="users-filter" placeholder="חיפוש..." style="max-width:220px"></div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>לקוח</th><th>מכסה</th><th>טלפוני</th><th>API</th><th></th></tr></thead>
-          <tbody id="users-body"></tbody>
-        </table></div>
+
+      <div data-pane="tenants">
+        <div class="card">
+          <div class="card-head"><div><h3>הוספת מוסד</h3><p>אחרי ההוספה מגדירים לו הרשאות ודרכי כניסה (שם משתמש, IP). אפשר להיכנס גם עם Google באותו מייל.</p></div></div>
+          <form id="new-user" class="grid-form">
+            <div class="field"><label>שם המוסד</label><input type="text" id="nu-name" required></div>
+            <div class="field"><label>מייל ראשי</label><input type="email" id="nu-email" required></div>
+            <div class="field"><label>סיסמה (אופציונלי)</label><input type="text" id="nu-pass" minlength="6" autocomplete="off"></div>
+            <div class="field"><label>מכסת מערכות</label><input type="number" id="nu-max" value="1" min="1"></div>
+            <button class="btn btn-primary" type="submit"><i class="fa-solid fa-plus"></i> הוסף מוסד</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>מוסדות</h3><input type="text" id="users-filter" placeholder="חיפוש..." style="max-width:220px"></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>מוסד</th><th>סטטוס</th><th>נתונים</th><th>דרכי כניסה</th><th>הרשאות</th><th>כניסה אחרונה</th><th></th></tr></thead>
+            <tbody id="users-body"></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div data-pane="access" class="hidden">
+        <div class="adm-sub">
+          <button class="btn btn-ghost btn-sm" id="acc-back"><i class="fa-solid fa-arrow-right"></i> חזרה למוסדות</button>
+          <h3 id="acc-title"></h3>
+          <span class="chip" id="acc-myip"></span>
+        </div>
+        <div class="notice info" id="acc-help"><i class="fa-solid fa-circle-info"></i><div>
+          <b>משתמשים</b> נכנסים עם שם משתמש וסיסמה. אם מוגדר להם מייל, הם יכולים להיכנס גם עם Google באותו מייל.<br>
+          <b>כתובת IP</b> מכניסה אוטומטית, בלי סיסמה, כל מי שגולש מהכתובת הזו. מתאים למשרד עם כתובת קבועה.</div></div>
+        <div class="card">
+          <div class="card-head"><h3><i class="fa-solid fa-user"></i> משתמשים</h3><button class="btn btn-primary btn-sm" data-add-rule="user"><i class="fa-solid fa-plus"></i> משתמש חדש</button></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>שם משתמש</th><th>מייל</th><th>תיאור</th><th>סטטוס</th><th>שימוש אחרון</th><th></th></tr></thead>
+            <tbody id="acc-users"></tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3><i class="fa-solid fa-network-wired"></i> כתובות IP מורשות</h3><button class="btn btn-primary btn-sm" data-add-rule="ip"><i class="fa-solid fa-plus"></i> כתובת חדשה</button></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>כתובת IP</th><th>תיאור</th><th>סטטוס</th><th>שימוש אחרון</th><th></th></tr></thead>
+            <tbody id="acc-ips"></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div data-pane="log" class="hidden">
+        <div class="card">
+          <div class="card-head"><h3>היסטוריית כניסות</h3>
+            <div class="actions"><select id="log-user" style="max-width:240px"><option value="">כל המוסדות</option></select>
+            <button class="btn btn-ghost btn-sm" id="log-refresh"><i class="fa-solid fa-rotate"></i> רענון</button></div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>זמן</th><th>תוצאה</th><th>דרך</th><th>שם / מייל</th><th>מוסד</th><th>IP</th><th>הערה</th></tr></thead>
+            <tbody id="log-body"></tbody>
+          </table></div>
+        </div>
       </div>
     </section>
 
@@ -527,12 +591,16 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
 
 <div class="modal hidden" id="modal-user">
   <form class="modal-box" id="edit-user-form">
-    <h3>הרשאות לקוח</h3>
+    <h3>עריכת מוסד</h3>
     <input type="hidden" id="eu-id">
     <div class="grid-form" style="margin-bottom:16px">
-      <div class="field"><label>שם</label><input type="text" id="eu-name"></div>
+      <div class="field"><label>שם המוסד</label><input type="text" id="eu-name"></div>
+      <div class="field"><label>מייל ראשי</label><input type="email" id="eu-email"></div>
+      <div class="field"><label>סיסמה חדשה (ריק = ללא שינוי)</label><input type="text" id="eu-pass" minlength="6" autocomplete="off"></div>
       <div class="field"><label>מכסת מערכות</label><input type="number" id="eu-max" min="1"></div>
     </div>
+    <label class="check" style="margin-bottom:6px"><input type="checkbox" id="eu-active"> <span>המוסד פעיל (מוסד לא פעיל לא יכול להיכנס לאתר, והחיבורים שלו מתנתקים)</span></label>
+    <div class="notice warn hidden" id="eu-active-warn" style="margin-bottom:14px"><i class="fa-solid fa-triangle-exclamation"></i><div>השבתה מנתקת מיד את כל מי שמחובר כרגע בשם המוסד. מפתחות ה-API שלו ממשיכים לעבוד.</div></div>
     <div class="field"><label>מערכת טלפונית (ימות המשיח)</label></div>
     <div class="actions" style="gap:16px;margin-bottom:18px">
       <label class="check"><input type="checkbox" id="eu-payment"> סליקה</label>
@@ -551,6 +619,35 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     </div>
     <div class="scope-grid" id="eu-scopes"></div>
     <div class="modal-actions"><button class="btn btn-primary" type="submit">שמירה</button><button class="btn btn-ghost" type="button" data-close>ביטול</button></div>
+  </form>
+</div>
+
+<div class="modal hidden" id="modal-rule">
+  <form class="modal-box" id="rule-form">
+    <h3 id="rule-title"></h3>
+    <input type="hidden" id="ru-id"><input type="hidden" id="ru-type">
+    <div data-rule="user">
+      <div class="field"><label>שם משתמש</label><input type="text" id="ru-username" autocomplete="off"></div>
+      <div class="field"><label>מייל לכניסה עם Google (אופציונלי)</label><input type="email" id="ru-email" autocomplete="off"></div>
+      <div class="field"><label id="ru-pass-label">סיסמה (לפחות 6 תווים)</label><input type="text" id="ru-pass" autocomplete="off"></div>
+    </div>
+    <div data-rule="ip">
+      <div class="field"><label>כתובת IP</label><div class="actions" style="flex-wrap:nowrap"><input type="text" id="ru-ip" dir="ltr" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" id="ru-myip" style="white-space:nowrap">הכתובת שלי</button></div></div>
+      <div class="notice warn"><i class="fa-solid fa-triangle-exclamation"></i><div>כל מי שגולש מהכתובת הזו ייכנס אוטומטית בלי סיסמה. הוסיפו רק כתובת קבועה ומוכרת.</div></div>
+    </div>
+    <div class="field"><label>תיאור (למשל: משרד, גבאי)</label><input type="text" id="ru-desc" maxlength="100"></div>
+    <label class="check hidden" id="ru-active-wrap" style="margin-bottom:10px"><input type="checkbox" id="ru-active"> <span>פעיל</span></label>
+    <div class="modal-actions"><button class="btn btn-primary" type="submit">שמירה</button><button class="btn btn-ghost" type="button" data-close>ביטול</button></div>
+  </form>
+</div>
+
+<div class="modal hidden" id="modal-del-tenant">
+  <form class="modal-box" id="del-tenant-form">
+    <h3>מחיקת מוסד</h3>
+    <input type="hidden" id="dt-id">
+    <div class="notice warn" id="dt-info"></div>
+    <div class="field"><label>לאישור, הקלידו את שם המוסד: <b id="dt-name"></b></label><input type="text" id="dt-confirm" autocomplete="off"></div>
+    <div class="modal-actions"><button class="btn btn-danger" type="submit" id="dt-submit" disabled>מחיקה לצמיתות</button><button class="btn btn-ghost" type="button" data-close>ביטול</button></div>
   </form>
 </div>
 
@@ -577,8 +674,13 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
   "use strict";
   var API = location.origin + "/mikve/api";
   var DOCS_URL = location.origin + "/mikve/docs/api.md";
-  var state = { session: null, user: null, config: null, systems: [], users: [] };
-  try { state.session = localStorage.getItem("mikve_session"); } catch (e) {}
+  // user = החשבון שבשמו עובדים (המוסד, אם מנהל-על נכנס אליו); real = מי שהתחבר בפועל
+  var state = { session: null, user: null, real: null, actingAs: null, config: null, systems: [], users: [] };
+  try {
+    state.session = localStorage.getItem("mikve_session");
+    state.actingAs = parseInt(localStorage.getItem("mikve_act") || "", 10) || null;
+  } catch (e) {}
+  function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
 
   var PRESETS = {
     read: ["club:read", "clients:read", "purchases:read", "terminals:read", "history:purchases", "history:terminals", "history:account"],
@@ -609,6 +711,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     opts = opts || {};
     var headers = { "Content-Type": "application/json" };
     if (state.session) headers.Authorization = "Bearer " + state.session;
+    if (state.actingAs && !opts.noAct) headers["X-Act-As"] = String(state.actingAs);
     var res = await fetch(API + path, { method: opts.method || "GET", headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
     var data = {}; try { data = await res.json(); } catch (e) {}
     if (res.status === 401 && path !== "/login" && path !== "/login/google") { logout(true); throw new Error("החיבור פג תוקף"); }
@@ -641,26 +744,46 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     } catch (e) { showLoginMsg(e.message, "warn"); }
   }
 
-  $("toggle-pass-login").onclick = function () { $("pass-login").classList.toggle("hidden"); };
+  // מסך כניסה: הטופס פתוח מיד; ברקע בודקים אם הכתובת מורשית, ונכנסים רק אם המשתמש עוד לא התחיל להקליד
+  var loginTyped = false;
+  ["login-email", "login-password"].forEach(function (id) { $(id).addEventListener("input", function () { loginTyped = true; }); });
+  $("pw-eye").onclick = function () {
+    var i = $("login-password"), show = i.type === "password";
+    i.type = show ? "text" : "password";
+    this.innerHTML = show ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
+    this.title = show ? "הסתרת הסיסמה" : "הצגת הסיסמה";
+  };
+  function capsCheck(e) { if (e.getModifierState) $("caps-warn").classList.toggle("hidden", !e.getModifierState("CapsLock")); }
+  $("login-password").addEventListener("keyup", capsCheck); $("login-password").addEventListener("keydown", capsCheck);
   $("pass-login").onsubmit = async function (e) {
     e.preventDefault();
+    var btn = $("login-submit"); btn.disabled = true;
     try {
-      var d = await api("/login", { method: "POST", body: { email: $("login-email").value.trim(), password: $("login-password").value } });
+      var d = await api("/login", { method: "POST", noAct: true, body: { username: $("login-email").value.trim(), password: $("login-password").value } });
       startSession(d.token, d.user);
     } catch (err) { showLoginMsg(err.message, "warn"); }
+    finally { btn.disabled = false; }
   };
+  async function ipAutoLogin() {
+    $("ip-check").classList.remove("hidden");
+    try {
+      var d = await api("/login", { method: "POST", noAct: true, body: {} });
+      if (d.authorized && !loginTyped && !state.session) startSession(d.token, d.user);
+    } catch (e) { /* לא מורשה / חסום זמנית - נשארים בטופס */ }
+    $("ip-check").classList.add("hidden");
+  }
 
   function startSession(token, user) {
-    state.session = token; state.user = user;
-    try { localStorage.setItem("mikve_session", token); localStorage.removeItem("saas_auth_token"); } catch (e) {}
+    state.session = token; state.real = user; state.user = user; state.actingAs = null;
+    lsSet("mikve_session", token); lsSet("saas_auth_token", null); lsSet("mikve_act", null); lsSet("mikve_user", JSON.stringify(user));
     $("login-password").value = "";
     renderApp();
   }
 
   function logout(silent) {
-    if (state.session && !silent) { api("/logout", { method: "POST" }).catch(function () {}); }
-    state.session = null; state.user = null;
-    try { localStorage.removeItem("mikve_session"); } catch (e) {}
+    if (state.session && !silent) { api("/logout", { method: "POST", noAct: true }).catch(function () {}); }
+    state.session = null; state.user = null; state.real = null; state.actingAs = null;
+    lsSet("mikve_session", null); lsSet("mikve_act", null); lsSet("mikve_user", null);
     $("app").classList.add("hidden"); $("login-screen").classList.remove("hidden");
     $("login-msg").className = "notice hidden";
     if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
@@ -674,7 +797,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     keys: ["מפתחות API", "גישה תכנותית לנתונים לפי הרשאות"],
     history: ["היסטוריית פעולות", "מי רכש, מי פתח, ומי הוסיף אשראי או הפעיל חידוש אוטומטי – בטלפון וב-API"],
     docs: ["תיעוד API", "כל מה שצריך כדי להתחבר"],
-    users: ["לקוחות והרשאות", "אישור הרשאות טלפוניות וגישת API"],
+    users: ["מוסדות והרשאות", "כל המוסדות, דרכי הכניסה שלהם (משתמשים, IP) והיסטוריית הכניסות"],
     "all-tokens": ["כל המערכות", "ניהול מערכות של כל הלקוחות"],
     "all-keys": ["כל מפתחות ה-API", "צפייה וביטול מפתחות של כל הלקוחות"]
   };
@@ -703,15 +826,44 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
   });
   document.querySelectorAll("[data-download-docs]").forEach(function (a) { a.href = DOCS_URL + "?download=1"; });
 
-  function renderApp() {
-    var u = state.user;
+  function renderApp(view) {
+    var r = state.real || state.user, u = state.user, acting = !!state.actingAs && u && r && u.id !== r.id;
     $("login-screen").classList.add("hidden"); $("app").classList.remove("hidden");
-    $("user-name").textContent = u.name || u.email; $("user-email").textContent = u.email;
-    $("user-avatar").innerHTML = u.avatar_url ? '<img src="' + esc(u.avatar_url) + '" alt="" referrerpolicy="no-referrer">' : esc((u.name || u.email || "?").trim().charAt(0).toUpperCase());
-    document.querySelectorAll(".need-admin").forEach(function (el) { el.classList.toggle("hidden", !u.is_admin); });
+    $("user-name").textContent = r.name || r.email;
+    $("user-email").textContent = r.email + (r.login_method_label ? " · " + r.login_method_label : "");
+    $("user-avatar").innerHTML = r.avatar_url ? '<img src="' + esc(r.avatar_url) + '" alt="" referrerpolicy="no-referrer">' : esc((r.name || r.email || "?").trim().charAt(0).toUpperCase());
+    // ניהול: רק למנהל-על, ולא בזמן שהוא נמצא בתוך מוסד
+    document.querySelectorAll(".need-admin").forEach(function (el) { el.classList.toggle("hidden", !(r.is_admin && !acting)); });
     document.querySelectorAll(".need-history").forEach(function (el) { el.classList.toggle("hidden", !(u.is_admin || u.can_view_history)); });
+    var badges = "";
+    if (r.is_admin) badges += '<span class="badge-super"><i class="fa-solid fa-crown"></i> מנהל-על</span>';
+    if (acting) badges += '<span class="badge-acting"><i class="fa-solid fa-building"></i> ' + esc(u.name || u.email) + ' <button type="button" id="exit-tenant">יציאה מהמוסד</button></span>';
+    $("top-badges").innerHTML = badges;
+    $("acting-bar").classList.toggle("hidden", !acting);
+    if (acting) $("acting-text").innerHTML = "אתם נמצאים בתוך המוסד <b>" + esc(u.name || u.email) + "</b>. כל פעולה כאן מתבצעת בשמו.";
     $("base-url").textContent = location.origin + "/mikve/api/v1";
-    go("systems");
+    // רשימות ששמורות בזיכרון שייכות לחשבון הקודם
+    state.systems = []; st.id = null; st.extra = {};
+    $("hf-system").innerHTML = '<option value="">כל המערכות</option>';
+    go(view || "systems");
+  }
+  document.addEventListener("click", function (e) { if (e.target.closest("#exit-tenant")) exitTenant(); });
+
+  async function enterTenant(id) {
+    var prev = state.actingAs;
+    state.actingAs = id;
+    try {
+      var d = await api("/me");
+      if (!d.acting_as) throw new Error("לא ניתן להיכנס למוסד הזה");
+      state.real = d.user; state.user = d.acting_as;
+      lsSet("mikve_act", String(id));
+      renderApp("systems"); toast("נכנסתם למוסד " + (d.acting_as.name || d.acting_as.email));
+    } catch (err) { state.actingAs = prev; toast(err.message, true); }
+  }
+  function exitTenant() {
+    state.actingAs = null; lsSet("mikve_act", null);
+    state.user = state.real;
+    renderApp("users");
   }
 
   // ---------- systems ----------
@@ -1121,8 +1273,26 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     catch (e) { toast("ההעתקה נכשלה", true); }
   };
 
-  // ---------- admin: users ----------
-  LOADERS.users = async function () { var d = await api("/users"); state.users = d.users || []; renderUsers(); };
+  // ---------- admin: institutions, access rules, login log ----------
+  var adm = { tab: "tenants", tenant: null, rules: [], myIp: "" };
+  var METHOD_NAMES = { user: "שם משתמש", password: "מייל וסיסמה", google: "Google", ip: "כתובת IP", smt: "האזור האישי של SMT" };
+  function agorot(n) { return "₪" + ((n || 0) / 100).toLocaleString("he-IL", { maximumFractionDigits: 2 }); }
+  function showPane(name) {
+    document.querySelectorAll("[data-pane]").forEach(function (p) { p.classList.toggle("hidden", p.getAttribute("data-pane") !== name); });
+  }
+  function admTab(tab) {
+    adm.tab = tab;
+    document.querySelectorAll("#adm-tabs .tab").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-tab") === tab); });
+    if (tab === "tenants") { showPane("tenants"); return loadTenants(); }
+    if (tab === "super") return openAccess(state.real, true);
+    if (tab === "log") { showPane("log"); return loadLog(); }
+  }
+  $("adm-tabs").onclick = function (e) { var b = e.target.closest("[data-tab]"); if (b) admTab(b.getAttribute("data-tab")).catch(function (er) { toast(er.message, true); }); };
+  LOADERS.users = function () { return admTab(adm.tab === "access" ? "tenants" : adm.tab); };
+
+  async function loadTenants() {
+    var d = await api("/admin/tenants"); state.users = d.tenants || []; renderUsers();
+  }
   function renderUsers() {
     var f = ($("users-filter").value || "").toLowerCase();
     var list = state.users.filter(function (u) { return !f || ((u.name || "") + " " + u.email).toLowerCase().indexOf(f) >= 0; });
@@ -1131,38 +1301,155 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
       if (u.can_use_payment) tel.push('<span class="chip ok">סליקה</span>');
       if (u.can_use_terminal) tel.push('<span class="chip ok">מסופים</span>');
       if (u.can_view_history) tel.push('<span class="chip ok">היסטוריה</span>');
-      return "<tr><td><b>" + esc(u.name || "—") + (u.is_admin ? ' <span class="chip blue">מנהל</span>' : "") + '</b><br><small style="color:var(--muted)">' + esc(u.email) + "</small></td>" +
-        "<td>" + esc(u.max_tokens) + "</td><td>" + (tel.join("") || '<span class="chip">ללא</span>') + "</td><td>" + (u.is_admin ? '<span class="chip blue">גישה מלאה</span>' : scopeChips(u.api_scopes)) +
-        '</td><td><button class="btn btn-ghost btn-sm" data-edit-user="' + u.id + '"><i class="fa-solid fa-sliders"></i> הרשאות</button></td></tr>';
-    }).join("") : emptyRow(5, "אין לקוחות");
+      var me = state.real && u.id === state.real.id;
+      return "<tr" + (u.active ? "" : ' style="opacity:.6"') + "><td><b>" + esc(u.name || "—") + "</b>" + (u.is_admin ? ' <span class="chip blue">מנהל-על</span>' : "") + (me ? ' <span class="chip">אתם</span>' : "") +
+        '<span class="cell-sub">' + esc(u.email) + "</span></td>" +
+        "<td>" + (u.active ? '<span class="chip ok">פעיל</span>' : '<span class="chip bad">לא פעיל</span>') + "</td>" +
+        '<td><span class="stat-mini"><b>' + u.systems + "</b> / " + u.max_tokens + ' מערכות</span><span class="stat-mini"><b>' + u.api_keys + '</b> מפתחות</span><span class="stat-mini" title="רכישות מוצלחות ב-30 הימים האחרונים"><b>' + u.purchases_30d + "</b> רכישות (" + agorot(u.purchases_30d_agorot) + ")</span></td>" +
+        '<td><span class="stat-mini"><b>' + u.rule_users + '</b> משתמשים</span><span class="stat-mini"><b>' + u.rule_ips + "</b> IP</span>" + (u.has_password ? '<span class="stat-mini">+ סיסמה ראשית</span>' : "") + "</td>" +
+        "<td>" + (u.is_admin ? '<span class="chip blue">הכל</span>' : (tel.join("") || '<span class="chip">ללא</span>')) + "</td>" +
+        "<td>" + fmtDate(u.last_login) + "</td>" +
+        '<td><div class="actions">' +
+          '<button class="btn btn-secondary btn-sm" data-access="' + u.id + '"><i class="fa-solid fa-key"></i> דרכי כניסה</button>' +
+          (me ? "" : '<button class="btn btn-primary btn-sm" data-enter="' + u.id + '"' + (u.active ? "" : " disabled") + '><i class="fa-solid fa-right-to-bracket"></i> כניסה</button>') +
+          '<button class="btn btn-ghost btn-sm" data-edit-user="' + u.id + '" title="עריכה והרשאות"><i class="fa-solid fa-pen"></i></button>' +
+          (me ? "" : '<button class="btn btn-danger btn-sm" data-del-tenant="' + u.id + '" title="מחיקה"><i class="fa-solid fa-trash"></i></button>') +
+        "</div></td></tr>";
+    }).join("") : emptyRow(7, "אין מוסדות");
   }
   $("users-filter").oninput = renderUsers;
+  function tenantById(id) { return state.users.find(function (x) { return String(x.id) === String(id); }); }
   $("users-body").onclick = function (e) {
-    var b = e.target.closest("[data-edit-user]"); if (!b) return;
-    var u = state.users.find(function (x) { return String(x.id) === b.getAttribute("data-edit-user"); });
-    $("eu-id").value = u.id; $("eu-name").value = u.name || ""; $("eu-max").value = u.max_tokens;
+    var b;
+    if ((b = e.target.closest("[data-access]"))) { openAccess(tenantById(b.getAttribute("data-access")), false).catch(function (er) { toast(er.message, true); }); return; }
+    if ((b = e.target.closest("[data-enter]"))) { enterTenant(parseInt(b.getAttribute("data-enter"), 10)); return; }
+    if ((b = e.target.closest("[data-del-tenant]"))) { openDeleteTenant(tenantById(b.getAttribute("data-del-tenant"))); return; }
+    b = e.target.closest("[data-edit-user]"); if (!b) return;
+    var u = tenantById(b.getAttribute("data-edit-user"));
+    $("eu-id").value = u.id; $("eu-name").value = u.name || ""; $("eu-email").value = u.email || ""; $("eu-pass").value = ""; $("eu-max").value = u.max_tokens;
+    $("eu-active").checked = !!u.active; $("eu-active").disabled = state.real && u.id === state.real.id; $("eu-active-warn").classList.add("hidden");
     $("eu-payment").checked = !!u.can_use_payment; $("eu-terminal").checked = !!u.can_use_terminal; $("eu-history").checked = !!u.can_view_history;
-    renderScopePicker("eu-scopes", u.api_scopes || [], null);
+    renderScopePicker("eu-scopes", (u.api_scopes || "").split(",").filter(Boolean), null);
     openModal("modal-user");
   };
+  $("eu-active").onchange = function () { $("eu-active-warn").classList.toggle("hidden", this.checked); };
   $("edit-user-form").onsubmit = async function (e) {
     e.preventDefault();
+    var u = tenantById($("eu-id").value) || {};
+    if (u.active && !$("eu-active").checked && !confirm("להשבית את המוסד \"" + (u.name || u.email) + "\"? כל מי שמחובר בשמו ינותק מיד.")) return;
     var scopes = pickedScopes("eu-scopes");
     if (scopes.length === state.config.scopes.length) scopes = ["*"];
-    try {
-      await api("/users/" + $("eu-id").value, { method: "PATCH", body: {
-        name: $("eu-name").value, max_tokens: parseInt($("eu-max").value, 10) || 1,
-        can_use_payment: $("eu-payment").checked, can_use_terminal: $("eu-terminal").checked, can_view_history: $("eu-history").checked, api_scopes: scopes } });
-      closeModals(); toast("ההרשאות נשמרו"); LOADERS.users();
-    } catch (err) { toast(err.message, true); }
+    var body = { name: $("eu-name").value, max_tokens: parseInt($("eu-max").value, 10) || 1, active: $("eu-active").checked,
+      can_use_payment: $("eu-payment").checked, can_use_terminal: $("eu-terminal").checked, can_view_history: $("eu-history").checked, api_scopes: scopes };
+    if ($("eu-email").value.trim() && $("eu-email").value.trim() !== u.email) body.email = $("eu-email").value.trim();
+    if ($("eu-pass").value) body.password = $("eu-pass").value;
+    try { await api("/users/" + $("eu-id").value, { method: "PATCH", body: body }); closeModals(); toast("המוסד עודכן"); loadTenants(); }
+    catch (err) { toast(err.message, true); }
   };
   $("new-user").onsubmit = async function (e) {
     e.preventDefault();
     try {
-      await api("/users", { method: "POST", body: { name: $("nu-name").value, email: $("nu-email").value.trim(), password: $("nu-pass").value, max_tokens: parseInt($("nu-max").value, 10) || 1 } });
-      e.target.reset(); $("nu-max").value = 1; toast("הלקוח נוסף – הגדירו לו הרשאות"); LOADERS.users();
+      await api("/users", { method: "POST", body: { name: $("nu-name").value.trim(), email: $("nu-email").value.trim(), password: $("nu-pass").value, max_tokens: parseInt($("nu-max").value, 10) || 1 } });
+      e.target.reset(); $("nu-max").value = 1; toast("המוסד נוסף – הגדירו לו הרשאות ודרכי כניסה"); loadTenants();
     } catch (err) { toast(err.message, true); }
   };
+
+  // מחיקת מוסד: מוסד עם מערכות לא נמחק (קודם מעבירים אותן), ובכל מקרה מקלידים את השם
+  function openDeleteTenant(u) {
+    var name = u.name || u.email;
+    $("dt-id").value = u.id; $("dt-name").textContent = name; $("dt-confirm").value = ""; $("dt-submit").disabled = true;
+    $("dt-confirm").disabled = u.systems > 0;
+    $("dt-info").innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><div>' + (u.systems > 0
+      ? "למוסד יש <b>" + u.systems + "</b> מערכות, ולכן אי אפשר למחוק אותו. קודם מעבירים את המערכות למוסד אחר במסך \"כל המערכות\" (שם בוחרים מה לעשות עם המפתחות)."
+      : "המחיקה סופית: יימחקו המוסד, " + u.rule_users + " משתמשים ו-" + u.rule_ips + " כתובות IP שלו" + (u.api_keys ? ", ו-" + u.api_keys + " מפתחות API שלו יבוטלו" : "") + ". היסטוריית הפעולות נשמרת.") + "</div>";
+    openModal("modal-del-tenant");
+  }
+  $("dt-confirm").oninput = function () { $("dt-submit").disabled = this.value !== $("dt-name").textContent; };
+  $("del-tenant-form").onsubmit = async function (e) {
+    e.preventDefault();
+    try { await api("/admin/tenants/" + $("dt-id").value, { method: "DELETE", body: { confirm_name: $("dt-confirm").value } }); closeModals(); toast("המוסד נמחק"); loadTenants(); }
+    catch (err) { toast(err.message, true); }
+  };
+
+  // דרכי כניסה של מוסד (או של מנהל-העל עצמו)
+  async function openAccess(u, isSuper) {
+    adm.tenant = u; showPane("access");
+    if (!isSuper) { adm.tab = "access"; document.querySelectorAll("#adm-tabs .tab").forEach(function (b) { b.classList.remove("active"); }); }
+    $("acc-back").classList.toggle("hidden", !!isSuper);
+    $("acc-title").textContent = isSuper ? "דרכי הכניסה של מנהל-העל (" + (u.name || u.email) + ")" : "דרכי כניסה – " + (u.name || u.email);
+    if (!adm.myIp) { try { adm.myIp = (await api("/admin/my-ip")).ip || ""; } catch (e) {} }
+    $("acc-myip").textContent = adm.myIp ? "הכתובת שלכם: " + adm.myIp : "";
+    await loadRules();
+  }
+  async function loadRules() {
+    var d = await api("/admin/access?user_id=" + adm.tenant.id); adm.rules = d.rules || [];
+    var users = adm.rules.filter(function (r) { return r.rule_type === "user"; }), ips = adm.rules.filter(function (r) { return r.rule_type === "ip"; });
+    function status(r) { return r.active ? '<span class="chip ok">פעיל</span>' : '<span class="chip bad">מושבת</span>'; }
+    function acts(r) { return '<div class="actions"><button class="btn btn-ghost btn-sm" data-edit-rule="' + r.id + '"><i class="fa-solid fa-pen"></i></button><button class="btn btn-danger btn-sm" data-del-rule="' + r.id + '"><i class="fa-solid fa-trash"></i></button></div>'; }
+    $("acc-users").innerHTML = users.length ? users.map(function (r) {
+      return "<tr><td><b>" + esc(r.username) + "</b></td><td>" + (r.email ? '<span class="g-badge" title="אפשר להיכנס עם Google">G</span>' + esc(r.email) : "—") + "</td><td>" + esc(r.description || "—") + "</td><td>" + status(r) + "</td><td>" + fmtDate(r.last_used_at) + "</td><td>" + acts(r) + "</td></tr>";
+    }).join("") : emptyRow(6, "אין משתמשים");
+    $("acc-ips").innerHTML = ips.length ? ips.map(function (r) {
+      return '<tr><td class="mono" dir="ltr" style="text-align:right">' + esc(r.ip) + (r.ip === adm.myIp ? ' <span class="chip blue">הכתובת שלכם</span>' : "") + "</td><td>" + esc(r.description || "—") + "</td><td>" + status(r) + "</td><td>" + fmtDate(r.last_used_at) + "</td><td>" + acts(r) + "</td></tr>";
+    }).join("") : emptyRow(5, "אין כתובות מורשות");
+  }
+  $("acc-back").onclick = function () { admTab("tenants").catch(function (er) { toast(er.message, true); }); };
+  function openRule(type, r) {
+    $("ru-id").value = r ? r.id : ""; $("ru-type").value = type;
+    $("rule-title").textContent = (r ? "עריכת " : "הוספת ") + (type === "ip" ? "כתובת IP" : "משתמש") + " – " + (adm.tenant.name || adm.tenant.email);
+    document.querySelectorAll("[data-rule]").forEach(function (el) { el.classList.toggle("hidden", el.getAttribute("data-rule") !== type); });
+    $("ru-username").value = r ? r.username || "" : ""; $("ru-email").value = r ? r.email || "" : ""; $("ru-pass").value = "";
+    $("ru-pass-label").textContent = r ? "סיסמה חדשה (ריק = ללא שינוי; שינוי מנתק את מי שמחובר עם המשתמש)" : "סיסמה (לפחות 6 תווים)";
+    $("ru-ip").value = r ? r.ip || "" : ""; $("ru-desc").value = r ? r.description || "" : "";
+    $("ru-active-wrap").classList.toggle("hidden", !r); $("ru-active").checked = r ? !!r.active : true;
+    openModal("modal-rule");
+  }
+  document.querySelectorAll("[data-add-rule]").forEach(function (b) { b.onclick = function () { openRule(b.getAttribute("data-add-rule"), null); }; });
+  $("ru-myip").onclick = function () { $("ru-ip").value = adm.myIp; };
+  function ruleById(id) { return adm.rules.find(function (r) { return String(r.id) === String(id); }); }
+  ["acc-users", "acc-ips"].forEach(function (id) {
+    $(id).onclick = async function (e) {
+      var b = e.target.closest("[data-edit-rule]");
+      if (b) { var r = ruleById(b.getAttribute("data-edit-rule")); openRule(r.rule_type, r); return; }
+      b = e.target.closest("[data-del-rule]"); if (!b) return;
+      var r2 = ruleById(b.getAttribute("data-del-rule"));
+      if (!confirm("למחוק את " + (r2.rule_type === "ip" ? "הכתובת " + r2.ip : "המשתמש " + r2.username) + "? מי שמחובר דרכו ינותק מיד.")) return;
+      try { await api("/admin/access/" + r2.id, { method: "DELETE" }); toast("נמחק"); loadRules(); } catch (err) { toast(err.message, true); }
+    };
+  });
+  $("rule-form").onsubmit = async function (e) {
+    e.preventDefault();
+    var id = $("ru-id").value, type = $("ru-type").value, old = id ? ruleById(id) : null;
+    var body = { description: $("ru-desc").value.trim() };
+    if (type === "user") { body.username = $("ru-username").value.trim(); body.email = $("ru-email").value.trim(); if ($("ru-pass").value) body.password = $("ru-pass").value; }
+    else body.ip = $("ru-ip").value.trim();
+    if (id) {
+      body.active = $("ru-active").checked;
+      if (old && old.active && !body.active && !confirm("להשבית? מי שמחובר דרך ההרשאה הזו ינותק מיד.")) return;
+    } else { body.user_id = adm.tenant.id; body.rule_type = type; }
+    try {
+      await api(id ? "/admin/access/" + id : "/admin/access", { method: id ? "PATCH" : "POST", body: body });
+      closeModals(); toast(id ? "עודכן" : "נוסף"); loadRules();
+    } catch (err) { toast(err.message, true); }
+  };
+
+  // היסטוריית כניסות
+  async function loadLog() {
+    if ($("log-user").options.length <= 1) {
+      try { if (!state.users.length) state.users = (await api("/admin/tenants")).tenants || []; } catch (e) {}
+      $("log-user").innerHTML = '<option value="">כל המוסדות</option>' + state.users.map(function (u) { return '<option value="' + u.id + '">' + esc(u.name || u.email) + "</option>"; }).join("");
+    }
+    var uid = $("log-user").value;
+    var d = await api("/admin/login-log?limit=300" + (uid ? "&user_id=" + uid : ""));
+    var list = d.log || [];
+    $("log-body").innerHTML = list.length ? list.map(function (l) {
+      return "<tr><td>" + fmtDate(l.created_at) + "</td><td>" + (l.success ? '<span class="chip ok">הצליחה</span>' : '<span class="chip bad">נכשלה</span>') + "</td><td>" + esc(METHOD_NAMES[l.method] || l.method || "—") +
+        '</td><td dir="auto">' + esc(l.username || "—") + "</td><td>" + esc(l.user_name || l.user_email || "—") + '</td><td class="mono" dir="ltr" style="text-align:right">' + esc(l.ip || "—") +
+        '</td><td><span class="cell-sub" title="' + esc(l.user_agent || "") + '">' + esc(l.note || "") + "</span></td></tr>";
+    }).join("") : emptyRow(7, "אין כניסות");
+  }
+  $("log-user").onchange = function () { loadLog().catch(function (er) { toast(er.message, true); }); };
+  $("log-refresh").onclick = $("log-user").onchange;
 
   // ---------- admin: tokens ----------
   LOADERS["all-tokens"] = async function () {
@@ -1239,7 +1526,19 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     initGoogle();
     await smtEnter("mikve", async function (credential) { var g = await api("/login/google", { method: "POST", body: { credential: credential } }); startSession(g.token, g.user); });
     if (state.session) {
-      try { var d = await api("/me"); state.user = d.user; renderApp(); } catch (e) { logout(true); }
+      // חיבור שמור: פותחים מיד מהזיכרון, ומאמתים ברקע
+      var cached = null; try { cached = JSON.parse(localStorage.getItem("mikve_user") || "null"); } catch (e) {}
+      if (cached && !state.actingAs) { state.real = state.user = cached; renderApp(); }
+      try {
+        var d = await api("/me");
+        var wasActing = !!state.actingAs;
+        if (state.actingAs && !d.acting_as) { state.actingAs = null; lsSet("mikve_act", null); }
+        state.real = d.user; state.user = d.acting_as || d.user; lsSet("mikve_user", JSON.stringify(d.user));
+        if (!cached || wasActing) renderApp();
+        else { $("user-email").textContent = d.user.email + (d.user.login_method_label ? " · " + d.user.login_method_label : ""); }
+      } catch (e) { logout(true); }
+    } else {
+      ipAutoLogin();
     }
   })();
 })();

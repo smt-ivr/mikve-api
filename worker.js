@@ -34,7 +34,7 @@ export default {
       const corsHeaders = {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key"
+        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, X-Act-As"
       };
       
       if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
