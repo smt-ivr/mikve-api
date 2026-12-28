@@ -76,7 +76,7 @@ X-API-Key: mk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 | 403 | `insufficient_scope` | אין הרשאה לנתיב |
 | 404 | `not_found` | משאב / נתיב לא קיים |
 | 409 | `amount_mismatch` | הסכום בפועל שונה מ-`expected_amount_agorot` |
-| 409 | `license_not_due` | חידוש רישיון אפשרי רק כשנותר חודש או פחות לתום התוקף (או שכבר פג) |
+| 409 | `license_not_due` | חידוש רישיון אפשרי רק כשנותרו X ימים או פחות לתום התוקף (או שכבר פג). X נקבע בהגדרות המערכת (ברירת מחדל: 30). אם בהגדרות כובתה ההגבלה – השגיאה לא תופיע |
 | 500 | `internal_error` | שגיאה פנימית |
 | 502 | `upstream_error` | שגיאה ממערכת הניהול שמאחורי ה-API |
 
@@ -498,3 +498,17 @@ renewal = requests.get(f"{BASE}/clients/{clients[0]['id']}/subscription-renewal"
 - לפני חיוב `subscription`/`license` קרא את המחיר (`/clients/{id}/subscription-renewal` או `/club`) ושלח אותו ב-`expected_amount_agorot`.
 - טפל בשגיאות לפי `error.code`.
 - להיסטוריה השתמש ב-`/history/purchases` ו-`/history/terminals` עם `from`/`to`, ועבור על כל הדפים עם `offset` עד שמגיעים ל-`total`.
+
+---
+
+## שינויים ותאימות לאחור
+
+כל השינויים ב-API עד היום **מוסיפים שדות בלבד**. שום שדה קיים לא הוסר, לא שינה שם ולא שינה סוג, ולכן אינטגרציה שנכתבה לפני כן ממשיכה לעבוד. מומלץ שקוד שקורא את התשובות יתעלם משדות שהוא לא מכיר.
+
+| מה נוסף | איפה | השפעה על אינטגרציה קיימת |
+|---|---|---|
+| `payment.method`, `card_amount_agorot`, `temp_balance_used_agorot`, `temp_balance_before_agorot`, `temp_balance_after_agorot`, `temp_balance_deducted` | כל רשומת רכישה בהיסטוריה | אין – שדות נוספים. ברשומות ישנות: `method` = `card`, וכל הסכום נחשב אשראי |
+| `total_card_agorot`, `total_temp_balance_agorot` | תשובת היסטוריית הרכישות | אין – `total_success_agorot` נשאר כמו שהיה (סך הכל) |
+| סינון `payment_method` | היסטוריית הרכישות | אין – בלי הפרמטר מתקבל הכל כמו קודם |
+| שגיאה `409 license_not_due` | `POST /purchases` עם `type: license` | **שינוי התנהגות:** חידוש רישיון מוקדם מדי נדחה. אפשר לכבות את ההגבלה או לשנות את מספר הימים בהגדרות המערכת באתר |
+

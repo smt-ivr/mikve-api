@@ -14,7 +14,9 @@ function getAllParams(params, prefix) {
   return arr;
 }
 
-export async function getActiveClient(params, token) {
+export async function getActiveClient(params, token, settings = {}) {
+  const allowId = settings.allow_id_login !== false;
+  const office = settings.office_name || 'הנהלת המקווה';
   const clientsRes = await fetch(`${BASE_URL}/Client`, {
     method: 'GET',
     headers: { "Authorization": `Bearer ${token}`, "clubExternalId": params.club }
@@ -30,13 +32,14 @@ export async function getActiveClient(params, token) {
   
   // בדיקה אם הלקוח הקיש כוכבית בתפריט הראשי והוא צריך להקיש כעת ת"ז
   const forceIdCount = main_menus.filter(v => v === '*').length;
-  const needIdPrompt = forceIdCount > client_ids.length;
+  const needIdPrompt = allowId && forceIdCount > client_ids.length;
 
   if (needIdPrompt) {
     return { yemotResponse: `read=t-נא להקיש את מספר תעודת הזהות שלכם, ובסיום סולמית=client_id_${client_ids.length + 1},,10,,,NO,,,,,,,,,no` };
   }
 
-  const activeClientIdRaw = client_ids.length > 0 ? client_ids[client_ids.length - 1] : null;
+  // כשכניסה עם ת"ז כבויה בהגדרות - מתעלמים מכל ת"ז שהוקשה
+  const activeClientIdRaw = allowId && client_ids.length > 0 ? client_ids[client_ids.length - 1] : null;
   const cleanClientIdNum = activeClientIdRaw ? parseInt(activeClientIdRaw.replace(/\D/g, ''), 10) : null;
   const cleanApiPhoneNum = params.ApiPhone ? parseInt(params.ApiPhone.replace(/\D/g, ''), 10) : null;
 
@@ -59,6 +62,7 @@ export async function getActiveClient(params, token) {
     if (cleanClientIdNum) {
       return { yemotResponse: `id_list_message=t-תעודת הזהות לא נמצאה` };
     }
+    if (!allowId) return { yemotResponse: `id_list_message=t-לא זיהינו את מספר הטלפון שלך במערכת.t-הכניסה אפשרית רק מהטלפון הרשום.t-לעדכון מספר הטלפון יש לפנות ל${office}` };
     return { yemotResponse: `read=t-לא זיהינו את מספר הטלפון שלך במערכת.t-נא להקיש את מספר תעודת הזהות שלכם, ובסיום סולמית=client_id_${client_ids.length + 1},,10,,,NO,,,,,,,,,no` };
   }
 

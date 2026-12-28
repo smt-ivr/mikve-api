@@ -21,6 +21,12 @@ export async function ensureSchema(env) {
        last_used_at TEXT,
        created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE INDEX IF NOT EXISTS idx_api_keys_user ON saas_api_keys(user_id)`,
+    // הגדרות אישיות לכל מערכת (JSON)
+    `CREATE TABLE IF NOT EXISTS system_settings (
+       token_id INTEGER PRIMARY KEY,
+       settings TEXT NOT NULL DEFAULT '{}',
+       updated_by INTEGER,
+       updated_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     // יומן שינויים בחשבון לקוח (כרטיס אשראי, חידוש אוטומטי וכו')
     `CREATE TABLE IF NOT EXISTS account_logs (
        id INTEGER PRIMARY KEY AUTOINCREMENT,

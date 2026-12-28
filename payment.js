@@ -62,7 +62,16 @@ function isValidExp(exp) {
   return true;
 }
 
-export async function processIvrFlow(clientData, params, token, env) {
+export async function processIvrFlow(clientData, params, token, env, settings = {}, opts = {}) {
+  const on = (k) => settings[k] !== false; // ברירת מחדל: מופעל
+  // תפריטים פעילים לפי הגדרות המערכת
+  const MENUS = [
+    { key: '1', on: on('menu_credit'), tts: 't-לטעינת פעימות הקישו 1' },
+    { key: '2', on: on('menu_subscription'), tts: 't-לחידוש מנוי חודשי הקישו 2' },
+    { key: '3', on: on('menu_license'), tts: 't-לחידוש רישיון שנתי הקישו 3' },
+    { key: '4', on: on('menu_management'), tts: 't-לניהול אמצעי תשלום והוראות קבע הקישו 4' },
+  ].filter(m => m.on);
+  const enabledKeys = MENUS.map(m => m.key);
   const actualClubId = clientData.clubId;
   const actualClientId = clientData.id;
 
@@ -77,9 +86,17 @@ export async function processIvrFlow(clientData, params, token, env) {
 
   if (fail_retries.includes('*')) return "&";
 
-  let validMainMenus = main_menus.filter(v => v === '1' || v === '2' || v === '3' || v === '4');
+  let validMainMenus = main_menus.filter(v => enabledKeys.includes(v));
   let isMainMenuSelected = validMainMenus.length > 0;
   let selectedMenu = isMainMenuSelected ? validMainMenus[validMainMenus.length - 1] : null;
+
+  // חזרה מתפריט ניהול אמצעי התשלום: מקריאים רק את התפריט הראשי (בלי הברכה)
+  if (opts.backToMain) {
+    const nextIdx = main_menus.length + 1;
+    if (!MENUS.length) return `id_list_message=t-אין פעולות זמינות בטלפון כעת`;
+    const keys = enabledKeys.join('') + (settings.allow_id_login === false ? '' : '*');
+    return `read=t-תפריט ראשי.${MENUS.map(m => m.tts).join('.')}=main_menu_${nextIdx},,1,,,NO,,,,${keys},,,,,no`;
+  }
 
   if (!isMainMenuSelected) {
     const nextIdx = main_menus.length + 1;
@@ -87,7 +104,7 @@ export async function processIvrFlow(clientData, params, token, env) {
 
     // --- סוג המנוי של הלקוח (שם הקבוצה) - להקראה בלבד ---
     let groupName = "";
-    try {
+    if (on('say_group')) try {
       const grpRes = await fetch(`${BASE_URL}/Group`, {
         method: 'GET',
         headers: { "Authorization": `Bearer ${token}`, "clubExternalId": params.club }
@@ -114,18 +131,22 @@ export async function processIvrFlow(clientData, params, token, env) {
 
     // יתרה זמנית (זיכוי) - מוקראת מיד אחרי השלום, לפני כל השאר
     const tempBalGreet = Math.max(0, Math.round(clientData.lastTempBalance || 0));
-    const tempGreetParts = tempBalGreet > 0 ? [`t-יש לכם זיכוי ביתרה הזמנית בסך`, moneyTts(tempBalGreet)] : [];
+    const tempGreetParts = tempBalGreet > 0 && on('say_temp_balance') ? [`t-יש לכם זיכוי ביתרה הזמנית בסך`, moneyTts(tempBalGreet)] : [];
 
     let ttsParts = [
       `t-שלום`, `t-${cleanText(`${clientData.firstName}${clientData.lastName}`)}`,
       ...tempGreetParts,
       ...typeParts,
-      `t-יתרת הפעימות שלך היא`, `n-${balanceInShekels}`, `t-שקלים`,
-      ...subEndParts, ...licExpParts,
-      `t-לטעינת פעימות הקישו 1.t-לחידוש מנוי חודשי הקישו 2.t-לחידוש רישיון שנתי הקישו 3.t-לניהול אמצעי תשלום והוראות קבע הקישו 4`
+      ...(on('say_balance') ? [`t-יתרת הפעימות שלך היא`, `n-${balanceInShekels}`, `t-שקלים`] : []),
+      ...(on('say_sub_exp') ? subEndParts : []),
+      ...(on('say_lic_exp') ? (on('say_sub_exp') ? licExpParts : licExpParts.map(x => x.replace('t-ותוקף', 't-תוקף'))) : []),
     ];
+    if (!MENUS.length) return `id_list_message=${ttsParts.join(".")}.t-אין פעולות זמינות בטלפון כעת`;
+    ttsParts.push(...MENUS.map(m => m.tts));
+    // כוכבית = כניסה עם ת"ז אחרת (רק אם מותר בהגדרות)
+    const keys = enabledKeys.join('') + (settings.allow_id_login === false ? '' : '*');
 
-    return `read=${ttsParts.join(".")}=main_menu_${nextIdx},,1,,,NO,,,,1234*,,,,,no`;
+    return `read=${ttsParts.join(".")}=main_menu_${nextIdx},,1,,,NO,,,,${keys},,,,,no`;
   }
 
   const amountCancels = cc_numbers.filter(v => v === '*').length + fail_retries.filter(v => v === '2').length;
@@ -243,7 +264,7 @@ export async function processIvrFlow(clientData, params, token, env) {
     if (lic_confirms.includes('*')) return "&"; 
 
     // חידוש רישיון מותר רק כשנותר חודש או פחות לתום התוקף (או שכבר פג)
-    const licBlock = licenceRenewBlock(clientData.licenceExp);
+    const licBlock = licenceRenewBlock(clientData.licenceExp, new Date(), settings);
     if (licBlock) return `id_list_message=${licBlock}`;
 
     let licAcceptances = lic_confirms.filter(v => v === '1').length;
@@ -294,7 +315,7 @@ export async function processIvrFlow(clientData, params, token, env) {
   // יתרה זמנית (זיכוי): הלקוח בוחר אם לנצל אותה. לא חובה.
   // ------------------------------------------------------------------
   const tempBalAgorot = Math.max(0, Math.round(clientData.lastTempBalance || 0));
-  const canUseTemp = tempBalAgorot > 0 && [1, 2, 6].includes(paymentItemType);
+  const canUseTemp = on('temp_balance_enabled') && tempBalAgorot > 0 && [1, 2, 6].includes(paymentItemType);
   const temp_uses = getAllParams(params, 'temp_use');
   if (temp_uses.includes('*')) return "&";
   const tempAnswers = temp_uses.filter(v => v === '1' || v === '2');
@@ -612,15 +633,19 @@ async function executePayment(paymentPayload, token, club) {
 }
 
 // מחזיר הודעה אם אסור לחדש את הרישיון כרגע, אחרת null
-export function licenceRenewBlock(licenceExp, now = new Date()) {
+export function licenceRenewBlock(licenceExp, now = new Date(), settings = {}) {
+  if (settings.license_restrict === false) return null;
   if (!licenceExp) return null;
   const exp = new Date(licenceExp);
   if (isNaN(exp.getTime())) return null;
   const d = formatDateIL(licenceExp);
   if (d && d.year >= 2124) return `t-הרישיון שלכם בתוקף ללא הגבלה.t-אין צורך בחידוש`;
-  const limit = new Date(now); limit.setMonth(limit.getMonth() + 1);
+  const days = settings.license_window_days || 30;
+  const limit = new Date(now);
+  if (days === 30) limit.setMonth(limit.getMonth() + 1); else limit.setDate(limit.getDate() + days);
   if (exp > limit) {
-    return `t-ניתן לחדש את הרישיון רק כאשר נותר חודש או פחות לתום התוקף.t-תוקף הרישיון שלכם הוא עד.dateH-${d ? d.formatted : ""}`;
+    const when = days === 30 ? `t-חודש` : `n-${days}.t-ימים`;
+    return `t-ניתן לחדש את הרישיון רק כאשר ${days === 30 ? 'נותר' : 'נותרו'}.${when}.t-או פחות לתום התוקף.t-תוקף הרישיון שלכם הוא עד.dateH-${d ? d.formatted : ""}`;
   }
   return null;
 }
