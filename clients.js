@@ -94,5 +94,6 @@ export async function getActiveClient(params, token) {
   if (!singleClientRes.ok) throw new Error("שגיאה בשליפת פרטי הלקוח המלאים");
   
   const clientData = await singleClientRes.json();
-  return { clientData };
+  // איך הלקוח זוהה: לפי מספר הטלפון שממנו התקשר, או לפי מספר זהות שהקיש
+  return { clientData, loginMethod: cleanClientIdNum ? 'personal_id' : 'phone' };
 }

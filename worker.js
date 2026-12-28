@@ -117,7 +117,7 @@ export default {
           return respond(terminalResponse);
         }
 
-        const { clientData, yemotResponse } = await getActiveClient(params, token);
+        const { clientData, yemotResponse, loginMethod } = await getActiveClient(params, token);
         
         if (yemotResponse) {
           return respond(yemotResponse);
@@ -136,7 +136,7 @@ export default {
         let finalResponse = "";
         
         if (selectedMenu === '4') {
-          finalResponse = await processManagementFlow(clientData, params, token, env);
+          finalResponse = await processManagementFlow(clientData, params, token, env, loginMethod);
         } else {
           finalResponse = await processIvrFlow(clientData, params, token, env);
         }
