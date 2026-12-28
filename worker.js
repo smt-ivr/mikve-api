@@ -3,11 +3,12 @@ import { handleSaasRequest } from './saas-api.js';
 import { getValidToken } from './auth.js';
 import { getActiveClient } from './clients.js';
 import { processIvrFlow } from './payment.js';
-import { processManagementFlow } from './management.js';
+import { processManagementFlow, BACK_TO_MAIN } from './management.js';
 import { processTerminalFlow } from './terminals.js';
 import { dashboardHTML } from './dashboard-html.js';
 import { handlePublicApi } from './public-api.js';
 import { ensureSchema } from './schema.js';
+import { loadSettings } from './settings.js';
 import apiDocs from './API.md';
 
 export default {
@@ -84,7 +85,7 @@ export default {
       let clubCreds;
       try {
           clubCreds = await env.DB.prepare(`
-              SELECT t.target_club_id, t.target_username, t.target_password, u.can_use_payment, u.can_use_terminal 
+              SELECT t.id AS token_id, t.target_club_id, t.target_username, t.target_password, u.can_use_payment, u.can_use_terminal 
               FROM saas_tokens t 
               JOIN saas_users u ON t.user_id = u.id 
               WHERE t.token = ?
@@ -117,7 +118,8 @@ export default {
           return respond(terminalResponse);
         }
 
-        const { clientData, yemotResponse, loginMethod } = await getActiveClient(params, token);
+        const settings = await loadSettings(env, clubCreds.token_id);
+        const { clientData, yemotResponse, loginMethod } = await getActiveClient(params, token, settings);
         
         if (yemotResponse) {
           return respond(yemotResponse);
@@ -135,10 +137,12 @@ export default {
 
         let finalResponse = "";
         
-        if (selectedMenu === '4') {
-          finalResponse = await processManagementFlow(clientData, params, token, env, loginMethod);
+        if (selectedMenu === '4' && settings.menu_management) {
+          finalResponse = await processManagementFlow(clientData, params, token, env, loginMethod, settings);
+          // כוכבית בתפריט ניהול אמצעי התשלום - חזרה לתפריט הראשי
+          if (finalResponse === BACK_TO_MAIN) finalResponse = await processIvrFlow(clientData, params, token, env, settings, { backToMain: true });
         } else {
-          finalResponse = await processIvrFlow(clientData, params, token, env);
+          finalResponse = await processIvrFlow(clientData, params, token, env, settings);
         }
 
         return respond(finalResponse);

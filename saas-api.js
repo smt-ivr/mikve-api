@@ -1,4 +1,5 @@
 import { ensureSchema } from './schema.js';
+import { SETTINGS_SCHEMA, DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings.js';
 import { SCOPES, parseScopes, userAllowedScopes, effectiveKeyScopes } from './scopes.js';
 import { sha256Hex } from './public-api.js';
 import { queryPurchases, queryTerminalLogs, queryAccountLogs, resolveTerminalClients } from './history.js';
@@ -178,9 +179,32 @@ export async function handleSaasRequest(request, env) {
     return jsonResponse({ success: true, message: "הטוקן עודכן בהצלחה" });
   }
 
+  // ----------------------------------------------------
+  // הגדרות אישיות למערכת (בעל המערכת או מנהל)
+  // ----------------------------------------------------
+  if (request.method === 'GET' && path === '/settings/schema') {
+    return jsonResponse({ success: true, schema: SETTINGS_SCHEMA, defaults: DEFAULT_SETTINGS });
+  }
+  if (parts[1] === 'tokens' && parts[3] === 'settings' && parts.length === 4 && (request.method === 'GET' || request.method === 'POST')) {
+    const tokenId = parseInt(parts[2], 10);
+    const sys = await env.DB.prepare("SELECT id, user_id, label, target_club_id FROM saas_tokens WHERE id = ?").bind(tokenId).first();
+    if (!sys || (sys.user_id !== currentUser.id && !currentUser.is_admin)) return jsonResponse({ success: false, message: "המערכת לא נמצאה" }, 404);
+    if (request.method === 'POST') {
+      const body = await readBody();
+      await saveSettings(env, tokenId, body.settings || {}, currentUser.id);
+    }
+    const meta = await env.DB.prepare(`SELECT s.updated_at, u.name AS updated_by_name, u.email AS updated_by_email
+      FROM system_settings s LEFT JOIN saas_users u ON u.id = s.updated_by WHERE s.token_id = ?`).bind(tokenId).first();
+    return jsonResponse({ success: true, system: { id: sys.id, label: sys.label, club_id: sys.target_club_id },
+      settings: await loadSettings(env, tokenId), defaults: DEFAULT_SETTINGS, schema: SETTINGS_SCHEMA,
+      updated_at: meta ? meta.updated_at : null, updated_by: meta ? (meta.updated_by_name || meta.updated_by_email) : null,
+      message: request.method === 'POST' ? "ההגדרות נשמרו" : undefined });
+  }
+
   if (request.method === 'DELETE' && parts[1] === 'tokens' && parts[2] && parts.length === 3) {
     const tokenId = parts[2];
     await env.DB.prepare("DELETE FROM saas_tokens WHERE id = ? AND user_id = ?").bind(tokenId, currentUser.id).run();
+    await env.DB.prepare("DELETE FROM system_settings WHERE token_id = ? AND NOT EXISTS (SELECT 1 FROM saas_tokens WHERE id = ?)").bind(tokenId, tokenId).run();
     await env.DB.prepare("UPDATE saas_api_keys SET revoked = 1 WHERE token_id = ? AND user_id = ?").bind(tokenId, currentUser.id).run();
     return jsonResponse({ success: true, message: "הטוקן נמחק בהצלחה" });
   }

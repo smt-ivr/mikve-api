@@ -2,6 +2,7 @@
 import { getValidToken } from './auth.js';
 import { effectiveKeyScopes } from './scopes.js';
 import { licenceRenewBlock } from './payment.js';
+import { loadSettings } from './settings.js';
 import { logPurchase, logTerminalAction, logAccountChange, diffClientEvents, queryPurchases, queryTerminalLogs, queryAccountLogs, resolveTerminalClients } from './history.js';
 
 const BASE_URL = "https://prod.xn--8dbba8a7b.com";
@@ -244,8 +245,9 @@ export async function handlePublicApi(request, env, subPath) {
           amount = s.data?.price || 0;
           dates = { startDate: s.data?.fromDate, endDate: s.data?.toDate };
         } else {
-          const block = licenceRenewBlock(client.licenceExp);
-          if (block) return err(409, 'license_not_due', 'ניתן לחדש רישיון רק כשנותר חודש או פחות לתום התוקף (או שכבר פג)');
+          const sysSettings = await loadSettings(env, row.token_id);
+          const block = licenceRenewBlock(client.licenceExp, new Date(), sysSettings);
+          if (block) return err(409, 'license_not_due', `ניתן לחדש רישיון רק כשנותרו ${sysSettings.license_window_days} ימים או פחות לתום התוקף (או שכבר פג)`);
           const c = await upstream('/Club/GetCurrent');
           if (!c.ok) return upstreamFail(c);
           amount = c.data?.licensePrice || 0;
