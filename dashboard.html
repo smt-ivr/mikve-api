@@ -4,154 +4,212 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SMTI - מערכת ניהול</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
+/* עיצוב בשפה של אתרי SMT (כמו אסיפת הורים) */
 :root{
-  --bg:#f3f5f9; --surface:#fff; --surface-2:#f8fafc; --border:#e3e8ef; --text:#1e293b; --muted:#64748b;
-  --primary:#2563eb; --primary-600:#1d4ed8; --primary-soft:#e8efff; --danger:#dc2626; --danger-soft:#fdecec;
-  --success:#16a34a; --success-soft:#e7f7ec; --warn:#b45309; --warn-soft:#fff4e0;
-  --sidebar:#0f172a; --sidebar-text:#cbd5e1; --radius:12px; --shadow:0 1px 2px rgba(15,23,42,.06),0 4px 16px rgba(15,23,42,.05);
+  --primary:#2563eb; --primary-600:#1d4ed8; --primary-soft:#eff6ff;
+  --bg:#f8fafc; --surface:#fff; --surface-2:#f8fafc; --border:#e2e8f0;
+  --text:#334155; --strong:#0f172a; --muted:#64748b;
+  --success:#059669; --success-soft:#ecfdf5; --danger:#dc2626; --danger-soft:#fef2f2; --warn:#b45309; --warn-soft:#fffbeb;
+  --radius:6px;
 }
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#0b1120; --surface:#111827; --surface-2:#0f172a; --border:#1f2a3c; --text:#e5e7eb; --muted:#94a3b8;
-    --primary:#3b82f6; --primary-600:#2563eb; --primary-soft:#172554; --danger-soft:#3b1414; --success-soft:#0f2a1a; --warn-soft:#2e2108;
-    --sidebar:#070b16; --shadow:none; }
-}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif}
+body{background:var(--bg);color:var(--text);font-size:14px;line-height:1.45}
 a{color:var(--primary)}
 .hidden{display:none !important}
-code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;direction:ltr;unicode-bidi:embed}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace !important;direction:ltr;unicode-bidi:embed}
 
-/* Login */
-#login-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
-  background:radial-gradient(1200px 600px at 100% 0%,rgba(37,99,235,.18),transparent),radial-gradient(900px 500px at 0% 100%,rgba(14,165,233,.15),transparent),var(--bg)}
-.login-card{background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);width:100%;max-width:410px;padding:36px 32px;text-align:center}
-.brand-badge{width:56px;height:56px;border-radius:14px;background:linear-gradient(135deg,var(--primary),#0ea5e9);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:14px}
-.login-card h1{font-size:22px;margin-bottom:4px}
-.login-card p.sub{color:var(--muted);margin-bottom:24px}
+/* ---------- מסך כניסה ---------- */
+#login-screen{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;overflow-y:auto;
+  background:radial-gradient(1200px 600px at 85% -10%,rgba(37,99,235,.35),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(124,58,237,.25),transparent 60%),#1e293b}
+.lg-card{width:100%;max-width:860px;min-height:470px;display:grid;grid-template-columns:1fr 1.1fr;background:#fff;border-radius:20px;overflow:hidden;
+  box-shadow:0 30px 80px -20px rgba(2,6,23,.55),0 0 0 1px rgba(255,255,255,.06);animation:lgIn .45s cubic-bezier(.2,.9,.3,1) both}
+@keyframes lgIn{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+.lg-brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:28px;padding:36px 32px;color:#e2e8f0;
+  background:radial-gradient(500px 300px at 100% 0%,rgba(96,165,250,.28),transparent 70%),linear-gradient(160deg,#1e3a8a 0%,#172554 55%,#0f172a 100%)}
+.lg-brand::after{content:'';position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:18px 18px}
+.lg-brand>*{position:relative;z-index:1}
+.lg-brand-top{display:flex;align-items:center;gap:14px}
+.lg-logo{flex:none;width:56px;height:56px;border-radius:14px;background:#fff;color:var(--primary);font-size:24px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.lg-brand-name{font-size:1.3rem;font-weight:800;color:#fff}
+.lg-brand-sub{font-size:.85rem;color:#93c5fd;margin-top:2px}
+.lg-features{list-style:none;display:flex;flex-direction:column;gap:14px}
+.lg-features li{display:flex;align-items:center;gap:12px;font-size:.92rem;color:#dbeafe}
+.lg-features i{flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.1);color:#bfdbfe;font-size:.9rem;border:1px solid rgba(255,255,255,.12)}
+.lg-brand-foot{font-size:.78rem;color:#94a3b8}
+.lg-form{padding:44px 40px;display:flex;flex-direction:column;justify-content:center}
+.lg-mobile-logo{display:none}
+.lg-form h1{font-size:1.6rem;font-weight:800;color:var(--strong);margin-bottom:8px}
+.lg-form p.sub{font-size:.9rem;color:var(--muted);margin-bottom:26px}
 #google-btn{display:flex;justify-content:center;min-height:44px}
-.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px;margin:20px 0}
-.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--border)}
-.link-btn{background:none;border:none;color:var(--primary);cursor:pointer;font:inherit;font-size:14px}
+.divider{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:#94a3b8;font-size:.82rem}
+.divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
+.link-btn{background:none;border:none;color:var(--primary);cursor:pointer;font-size:.9rem;font-weight:500;display:flex;align-items:center;gap:6px;margin:0 auto}
+#pass-login input{height:46px;border-radius:12px;background:#f8fafc;font-size:1rem;border-width:1.5px}
+#pass-login input:focus{background:#fff;box-shadow:0 0 0 4px rgba(37,99,235,.14)}
+#pass-login .btn{height:48px;border-radius:12px;font-size:1rem;font-weight:700;background:linear-gradient(180deg,#3b82f6,#2563eb);box-shadow:0 10px 24px -10px rgba(37,99,235,.8)}
+.lg-secure{margin-top:28px;padding-top:18px;border-top:1px solid #f1f5f9;font-size:.78rem;color:#94a3b8;display:flex;align-items:center;gap:7px}
+.lg-secure i{color:#10b981}
 
-/* Forms */
-.field{display:flex;flex-direction:column;gap:6px;text-align:right;margin-bottom:14px}
-.field label{font-size:13px;font-weight:600;color:var(--muted)}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],select{
-  width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;outline:none;transition:border .15s,box-shadow .15s}
-input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border-radius:10px;border:1px solid transparent;font:inherit;font-weight:600;cursor:pointer;transition:.15s;white-space:nowrap}
-.btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-600)}
-.btn-ghost{background:var(--surface);border-color:var(--border);color:var(--text)}.btn-ghost:hover{background:var(--surface-2)}
-.btn-danger{background:var(--danger-soft);color:var(--danger)}.btn-danger:hover{background:var(--danger);color:#fff}
-.btn-sm{padding:6px 10px;font-size:13px;border-radius:8px}
-.btn-block{width:100%}
-.btn:disabled{opacity:.6;cursor:not-allowed}
-.grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
-.grid-form .field{margin:0}
-.check{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
-.check input{width:16px;height:16px;accent-color:var(--primary)}
-
-/* Layout */
-#app{display:flex;min-height:100vh}
-.sidebar{width:250px;background:var(--sidebar);color:var(--sidebar-text);display:flex;flex-direction:column;position:fixed;inset:0 0 0 auto;z-index:20;transition:transform .2s}
-.sidebar .logo{display:flex;align-items:center;gap:12px;padding:22px 20px;color:#fff;font-weight:700;font-size:18px}
-.sidebar .logo small{display:block;font-weight:400;font-size:12px;color:var(--sidebar-text)}
-.sidebar .logo .brand-badge{width:40px;height:40px;font-size:18px;margin:0;border-radius:10px}
-.nav{list-style:none;padding:8px 12px;flex:1;overflow:auto}
-.nav .section{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#64748b;padding:14px 10px 6px}
-.nav button{width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:none;border:none;color:var(--sidebar-text);font:inherit;cursor:pointer;text-align:right}
-.nav button i{width:18px;text-align:center;opacity:.85}
-.nav button:hover{background:rgba(255,255,255,.06);color:#fff}
-.nav button.active{background:rgba(59,130,246,.18);color:#fff}
-.user-box{display:flex;align-items:center;gap:10px;padding:14px 16px;border-top:1px solid rgba(255,255,255,.08)}
-.avatar{width:36px;height:36px;border-radius:50%;background:#334155;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden;flex-shrink:0}
+/* ---------- מבנה ---------- */
+#app{display:flex;height:100vh;overflow:hidden}
+.sidebar{width:220px;background:#fff;border-left:1px solid var(--border);display:flex;flex-direction:column;flex:none}
+.sidebar .logo{padding:20px 15px;border-bottom:1px solid var(--border);text-align:center;color:var(--primary);font-weight:700;font-size:1.1rem;display:flex;flex-direction:column;align-items:center;gap:6px}
+.sidebar .logo small{display:block;font-weight:400;font-size:.8rem;color:var(--muted);margin-top:2px}
+.sidebar .logo .brand-badge{width:42px;height:42px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.nav{list-style:none;flex:1;overflow-y:auto}
+.nav .section{font-size:.72rem;font-weight:600;color:#94a3b8;padding:14px 15px 4px}
+.nav .section:first-child{display:none}
+.nav button{width:100%;display:flex;align-items:center;padding:12px 15px;background:none;border:none;border-right:3px solid transparent;color:var(--text);font-weight:500;font-size:.95rem;cursor:pointer;text-align:right;transition:.2s}
+.nav button i{margin-left:10px;width:20px;text-align:center;font-size:1.05rem;color:var(--muted)}
+.nav button:hover,.nav button.active{background:#f1f5f9;color:var(--primary);border-right-color:var(--primary)}
+.nav button:hover i,.nav button.active i{color:var(--primary)}
+.user-box{display:flex;align-items:center;gap:10px;padding:12px 15px;border-top:1px solid var(--border)}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden;flex-shrink:0}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .user-box .meta{flex:1;min-width:0}
-.user-box .meta div{color:#fff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.user-box .meta small{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.user-box button{background:none;border:none;color:var(--sidebar-text);cursor:pointer;font-size:16px;padding:6px}
-.user-box button:hover{color:#fff}
-.main{flex:1;margin-right:250px;padding:28px 32px;min-width:0}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
-.topbar h2{font-size:24px}
-.topbar p{color:var(--muted);font-size:14px}
+.user-box .meta div{color:var(--strong);font-weight:600;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-box .meta small{display:block;font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-box button{background:none;border:none;color:var(--danger);cursor:pointer;width:30px;height:30px;border-radius:4px}
+.user-box button:hover{background:var(--danger-soft)}
+.main{flex:1;display:flex;flex-direction:column;height:100vh;overflow:hidden;min-width:0}
+.topbar{padding:12px 25px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:15px;flex:none}
+.topbar h2{font-size:1.1rem;color:var(--strong);white-space:nowrap}
+.topbar p{color:var(--muted);font-size:.82rem}
+.topbar>div{flex:1;min-width:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.content-area{flex:1;padding:18px 25px 40px;overflow-y:auto}
+.content-area>section{max-width:1200px}
 #menu-toggle{display:none}
 .backdrop{display:none}
 
-/* Cards & tables */
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:18px}
-.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
-.card-head h3{font-size:17px}
-.card-head p{color:var(--muted);font-size:13px}
-.table-wrap{overflow-x:auto;margin:0 -20px;padding:0 20px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;text-align:right;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
-td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
-tr:last-child td{border-bottom:none}
-.empty{text-align:center;color:var(--muted);padding:28px 12px}
-.actions{display:flex;gap:6px;flex-wrap:wrap}
-.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--surface-2);border:1px solid var(--border);color:var(--muted);margin:2px}
-.chip.ok{background:var(--success-soft);color:var(--success);border-color:transparent}
-.chip.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
-.chip.blue{background:var(--primary-soft);color:var(--primary);border-color:transparent}
-.secret{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:4px 6px 4px 10px;max-width:100%}
-.secret code{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
-.icon-btn{background:none;border:none;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px}
-.icon-btn:hover{background:var(--border);color:var(--text)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:18px}
-.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
-.stat small{color:var(--muted);font-size:13px}
-.stat div{font-size:26px;font-weight:700;margin-top:2px}
-.notice{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;font-size:14px;margin-bottom:14px}
-.notice.warn{background:var(--warn-soft);color:var(--warn)}
-.notice.info{background:var(--primary-soft);color:var(--primary)}
-.notice.ok{background:var(--success-soft);color:var(--success)}
+/* ---------- כרטיסים ---------- */
+.card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 1px 3px rgba(0,0,0,.03);padding:14px 16px;margin-bottom:12px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.card-head h3{font-size:1rem;color:var(--strong);display:flex;align-items:center;gap:6px}
+.card-head h3 i{color:var(--primary)}
+.card-head p{color:var(--muted);font-size:.8rem;margin-top:2px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:12px}
+.stat{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;display:flex;align-items:center;gap:12px}
+.stat-ico{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;background:var(--primary-soft);color:var(--primary);flex:none}
+.stat-ico.green{background:#ecfdf5;color:#059669}.stat-ico.amber{background:#fffbeb;color:#d97706}.stat-ico.violet{background:#f5f3ff;color:#7c3aed}
+.stat small{color:var(--muted);font-size:.8rem;display:block}
+.stat .stat-value,.stat>div:not(.stat-ico):not(.stat-body){font-size:1.5rem;font-weight:700;color:var(--strong);line-height:1.2}
+.stat-body{min-width:0}
+
+/* ---------- כפתורים ---------- */
+.btn{padding:6px 12px;border:none;border-radius:4px;cursor:pointer;font-size:.85rem;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:.2s;height:32px;white-space:nowrap;text-decoration:none}
+.btn-sm{height:28px;padding:4px 10px;font-size:.8rem}
+.btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-600)}
+.btn-ghost{background:#fff;border:1px solid var(--border);color:var(--text)}.btn-ghost:hover{border-color:#cbd5e1;background:#f8fafc}
+.btn-danger{background:#fff;border:1px solid #fecaca;color:var(--danger)}.btn-danger:hover{background:var(--danger-soft)}
+.btn-block{width:100%}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.icon-btn{background:none;border:none;width:30px;height:30px;border-radius:4px;cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;justify-content:center}
+.icon-btn:hover{background:#f1f5f9;color:var(--primary)}
+
+/* ---------- טפסים ---------- */
+.field{display:flex;flex-direction:column;gap:4px;text-align:right;margin-bottom:12px}
+.field label{font-size:.8rem;font-weight:600;color:var(--text)}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],select{
+  width:100%;padding:7px 10px;min-height:34px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;color:var(--strong);font-size:.9rem;outline:none;transition:.2s}
+input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(37,99,235,.1)}
+.grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 14px;align-items:end}
+.grid-form .field{margin:0}
+.check{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:.9rem;user-select:none}
+.check input{width:16px;height:16px;accent-color:var(--primary)}
 .scope-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px}
-.scope-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;background:var(--surface)}
-.scope-item:hover{border-color:var(--primary)}
+.scope-item{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1px solid var(--border);border-radius:var(--radius);cursor:pointer;background:#fff;transition:.15s}
+.scope-item:hover{border-color:#93c5fd}
+.scope-item:has(input:checked){background:var(--primary-soft);border-color:var(--primary)}
 .scope-item input{margin-top:3px;accent-color:var(--primary)}
-.scope-item b{display:block;font-size:13px;direction:ltr;text-align:right}
-.scope-item span{font-size:13px;color:var(--muted)}
+.scope-item b{display:block;font-size:.8rem;direction:ltr;text-align:right;color:var(--strong)}
+.scope-item span{font-size:.8rem;color:var(--muted)}
 .scope-item.disabled{opacity:.45;cursor:not-allowed}
 .preset-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 
-.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
-.tab{padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
-.tab.active{background:var(--primary);border-color:var(--primary);color:#fff}
-.pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px;color:var(--muted);font-size:14px}
-.cell-sub{display:block;color:var(--muted);font-size:12px}
+/* ---------- טבלאות ---------- */
+.table-wrap{overflow-x:auto;margin:0 -16px -14px;border-top:1px solid var(--border)}
+.card>.table-wrap:first-child{margin-top:-14px;border-top:0;border-radius:var(--radius) var(--radius) 0 0}
+table{width:100%;border-collapse:collapse;text-align:right}
+th{background:#f1f5f9;color:var(--muted);font-weight:600;font-size:.8rem;padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:right;position:sticky;top:0}
+td{padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem;vertical-align:middle}
+tbody tr:hover{background:var(--bg)}
+tr:last-child td{border-bottom:none}
+.empty{text-align:center;color:var(--muted);padding:34px 16px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:.75rem;font-weight:500;border:1px solid var(--border);background:var(--bg);color:var(--text);white-space:nowrap;margin:2px}
+.chip.ok{background:#ecfdf5;color:#059669;border-color:#a7f3d0}
+.chip.bad{background:#fef2f2;color:#dc2626;border-color:#fecaca}
+.chip.blue{background:#eff6ff;color:var(--primary);border-color:#bfdbfe}
+.secret{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:3px 4px 3px 10px;max-width:100%}
+.secret code{font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.notice{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:var(--radius);font-size:.85rem;margin-bottom:12px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e40af}
+.notice i{margin-top:2px}
+.notice.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.notice.info{background:#eff6ff;border-color:#bfdbfe;color:#1e40af}
+.notice.ok{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tab{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border);border-radius:99px;background:#fff;color:var(--text);font-size:.85rem;font-weight:500;cursor:pointer;transition:.15s}
+.tab:hover{border-color:#93c5fd}
+.tab.active{background:var(--primary-soft);border-color:var(--primary);color:var(--primary)}
+.pager{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px 0 2px;color:var(--muted);font-size:.85rem}
+.cell-sub{display:block;color:var(--muted);font-size:.75rem}
 .nowrap{white-space:nowrap}
 
-/* Modal */
-.modal{position:fixed;inset:0;background:rgba(2,6,23,.55);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
-.modal-box{background:var(--surface);border-radius:16px;width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:24px;border:1px solid var(--border)}
-.modal-box h3{font-size:18px;margin-bottom:16px}
-.modal-actions{display:flex;gap:10px;justify-content:flex-start;margin-top:18px}
+/* ---------- חלון ---------- */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;z-index:1000;padding:7vh 12px;overflow-y:auto;backdrop-filter:blur(2px)}
+.modal-box{background:#fff;border-radius:10px;width:100%;max-width:560px;padding:0;border:1px solid var(--border);box-shadow:0 20px 50px rgba(0,0,0,.18);animation:pop .18s ease-out;overflow:hidden}
+.modal-box h3{font-size:1rem;color:var(--strong);padding:12px 16px;margin:0 0 14px;border-bottom:1px solid var(--border);background:#f8fafc}
+.modal-box>*:not(h3):not(.modal-actions){margin-right:16px;margin-left:16px}
+.modal-actions{display:flex;gap:8px;justify-content:flex-start;margin-top:16px;padding:12px 16px;border-top:1px solid var(--border);background:#f8fafc}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 
-/* Toast */
-#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;transition:.25s;z-index:200;pointer-events:none;max-width:90vw}
+/* ---------- הודעה קופצת ---------- */
+#toast{position:fixed;top:16px;left:50%;transform:translateX(-50%) translateY(-10px);opacity:0;width:min(420px,calc(100vw - 24px));background:#fff;color:var(--strong);border:1px solid var(--border);border-right:4px solid #059669;
+  border-radius:12px;padding:12px 14px;font-size:.88rem;box-shadow:0 12px 32px rgba(15,23,42,.16);transition:.25s;z-index:10050;pointer-events:none}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-#toast.error{background:var(--danger)}
+#toast.error{border-right-color:var(--danger);color:var(--danger)}
 
-/* Docs */
-.endpoint{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--border);flex-wrap:wrap}
+/* ---------- תיעוד ---------- */
+.endpoint{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--border);flex-wrap:wrap}
 .endpoint:last-child{border-bottom:none}
-.method{font-family:ui-monospace,monospace;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;min-width:56px;text-align:center}
-.m-get{background:var(--success-soft);color:var(--success)}.m-post{background:var(--primary-soft);color:var(--primary)}.m-patch{background:var(--warn-soft);color:var(--warn)}
-pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:auto;font-size:13px;direction:ltr;text-align:left}
+.method{font-family:ui-monospace,monospace;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:4px;min-width:56px;text-align:center;border:1px solid transparent}
+.m-get{background:#ecfdf5;color:#059669;border-color:#a7f3d0}.m-post{background:#eff6ff;color:var(--primary);border-color:#bfdbfe}.m-patch{background:#fffbeb;color:#b45309;border-color:#fde68a}
+pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:auto;font-size:.8rem;direction:ltr;text-align:left}
 
-@media (max-width: 900px){
-  .sidebar{transform:translateX(100%)}
-  body.menu-open .sidebar{transform:none}
-  body.menu-open .backdrop{display:block;position:fixed;inset:0;background:rgba(2,6,23,.5);z-index:15}
-  .main{margin-right:0;padding:18px 16px}
-  #menu-toggle{display:inline-flex}
-  .topbar h2{font-size:20px}
+/* ---------- טלפון ---------- */
+@media (max-width:768px){
+  #login-screen{padding:0;align-items:stretch;background:#fff}
+  .lg-card{grid-template-columns:1fr;max-width:none;min-height:100%;border-radius:0;box-shadow:none;animation:none}
+  .lg-brand{display:none}
+  .lg-form{padding:48px 22px 28px;justify-content:flex-start}
+  .lg-mobile-logo{display:flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:18px;margin:0 auto 22px;background:#fff;color:var(--primary);font-size:28px;border:1px solid var(--border);box-shadow:0 8px 20px rgba(15,23,42,.08)}
+  .lg-form h1,.lg-form p.sub{text-align:center}
+  .lg-secure{justify-content:center;margin-top:auto}
+  #app{flex-direction:column;height:auto;overflow:visible}
+  .sidebar{position:sticky;top:0;z-index:900;width:100%;border-left:0;border-bottom:1px solid var(--border);background:rgba(255,255,255,.96);backdrop-filter:saturate(1.4) blur(10px);box-shadow:0 4px 14px rgba(15,23,42,.06)}
+  .sidebar .logo{flex-direction:row;padding:10px 16px 6px;border-bottom:0;justify-content:flex-start}
+  .sidebar .logo .brand-badge{width:30px;height:30px;font-size:.9rem}
+  .nav{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 10px;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav .section{display:none}
+  .nav li{flex:none}
+  .nav button{padding:7px 13px;border-radius:99px;border:1px solid var(--border);border-right:1px solid var(--border);background:#fff;font-size:.84rem;white-space:nowrap}
+  .nav button i{margin-left:6px;width:auto;font-size:.9rem}
+  .nav button.active,.nav button:hover{background:var(--primary);color:#fff;border-color:var(--primary)}
+  .nav button.active i,.nav button:hover i{color:#fff}
+  .user-box{position:absolute;top:6px;left:10px;border:0;padding:0}
+  .user-box .meta{display:none}
+  .main{height:auto;overflow:visible}
+  .topbar{padding:8px 14px}
+  .content-area{padding:10px;overflow:visible}
+  .card{padding:12px}
+  .table-wrap{margin:0 -12px -12px}
+  .card>.table-wrap:first-child{margin-top:-12px}
+  input:not([type=checkbox]):not([type=radio]),select{font-size:16px !important}
+  .modal-box{max-height:92vh;overflow:auto}
 }
 </style>
 </head>
@@ -159,21 +217,36 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
 
 <!-- ===================== LOGIN ===================== -->
 <div id="login-screen">
-  <div class="login-card">
-    <div class="brand-badge"><i class="fa-solid fa-phone-volume"></i></div>
-    <h1>SMTI מערכות טלפוניות</h1>
-    <p class="sub">התחברו לניהול המערכות, המפתחות וההרשאות</p>
+  <div class="lg-card">
+    <aside class="lg-brand">
+      <div class="lg-brand-top">
+        <div class="lg-logo"><i class="fa-solid fa-phone-volume"></i></div>
+        <div><div class="lg-brand-name">SMTI מערכות טלפוניות</div><div class="lg-brand-sub">ניהול מערכות, מפתחות והרשאות</div></div>
+      </div>
+      <ul class="lg-features">
+        <li><i class="fa-solid fa-server"></i><span>חיבור מערכות וטוקנים לימות המשיח</span></li>
+        <li><i class="fa-solid fa-key"></i><span>מפתחות API עם הרשאות לפי צורך</span></li>
+        <li><i class="fa-solid fa-clock-rotate-left"></i><span>היסטוריית רכישות, מסופים ואמצעי תשלום</span></li>
+      </ul>
+      <div class="lg-brand-foot">פותח ע"י שימי טרייטל</div>
+    </aside>
+    <section class="lg-form">
+      <div class="lg-mobile-logo"><i class="fa-solid fa-phone-volume"></i></div>
+      <h1>כניסה למערכת</h1>
+      <p class="sub">התחברו עם חשבון Google או עם מייל וסיסמה</p>
 
-    <div id="google-btn"></div>
-    <div id="login-msg" class="notice hidden" style="margin-top:14px"></div>
+      <div id="google-btn"></div>
+      <div id="login-msg" class="notice hidden" style="margin-top:14px"></div>
 
-    <div class="divider">או</div>
-    <button class="link-btn" id="toggle-pass-login"><i class="fa-regular fa-envelope"></i> כניסה עם מייל וסיסמה</button>
-    <form id="pass-login" class="hidden" style="margin-top:16px">
-      <div class="field"><label>דואר אלקטרוני</label><input type="email" id="login-email" autocomplete="username" required></div>
-      <div class="field"><label>סיסמה</label><input type="password" id="login-password" autocomplete="current-password" required></div>
-      <button class="btn btn-primary btn-block" type="submit">כניסה</button>
-    </form>
+      <div class="divider">או</div>
+      <button class="link-btn" id="toggle-pass-login"><i class="fa-regular fa-envelope"></i> כניסה עם מייל וסיסמה</button>
+      <form id="pass-login" class="hidden" style="margin-top:16px">
+        <div class="field"><label>דואר אלקטרוני</label><input type="email" id="login-email" autocomplete="username" required></div>
+        <div class="field"><label>סיסמה</label><input type="password" id="login-password" autocomplete="current-password" required></div>
+        <button class="btn btn-primary btn-block" type="submit"><span>כניסה</span><i class="fa-solid fa-arrow-left"></i></button>
+      </form>
+      <div class="lg-secure"><i class="fa-solid fa-shield-halved"></i> החיבור מאובטח</div>
+    </section>
   </div>
 </div>
 
@@ -201,17 +274,18 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
   <div class="backdrop" id="backdrop"></div>
 
   <main class="main">
-    <div class="topbar">
+    <header class="topbar">
       <div><h2 id="page-title">המערכות שלי</h2><p id="page-sub"></p></div>
       <button class="btn btn-ghost" id="menu-toggle"><i class="fa-solid fa-bars"></i></button>
-    </div>
+    </header>
+    <div class="content-area">
 
     <!-- Systems -->
     <section data-section="systems">
       <div class="stats">
-        <div class="stat"><small>מערכות מחוברות</small><div id="stat-systems">0</div></div>
-        <div class="stat"><small>מכסה</small><div id="stat-quota">0</div></div>
-        <div class="stat"><small>הרשאות</small><div id="stat-perms" style="font-size:14px;font-weight:500;margin-top:8px"></div></div>
+        <div class="stat"><div class="stat-ico "><i class="fa-solid fa-server"></i></div><div class="stat-body"><small>מערכות מחוברות</small><div id="stat-systems" class="stat-value">0</div></div></div>
+        <div class="stat"><div class="stat-ico violet"><i class="fa-solid fa-gauge"></i></div><div class="stat-body"><small>מכסה</small><div id="stat-quota" class="stat-value">0</div></div></div>
+        <div class="stat"><div class="stat-ico green"><i class="fa-solid fa-shield-halved"></i></div><div class="stat-body"><small>הרשאות</small><div id="stat-perms" style="margin-top:4px"></div></div></div>
       </div>
       <div class="card">
         <div class="card-head"><div><h3>חיבור מערכת חדשה</h3><p>פרטי ההתחברות למערכת הניהול. לאחר היצירה תקבלו טוקן להגדרה בימות המשיח.</p></div></div>
@@ -366,6 +440,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
         </table></div>
       </div>
     </section>
+    </div>
   </main>
 </div>
 
@@ -691,6 +766,9 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
     if (pay.temp_balance_deducted === false) out += '<span class="cell-sub" style="color:var(--danger)">ההורדה מהיתרה הזמנית נכשלה</span>';
     return out;
   }
+  function statBox(label, value, icon, color) {
+    return '<div class="stat"><div class="stat-ico ' + (color || "") + '"><i class="fa-solid ' + icon + '"></i></div><div class="stat-body"><small>' + label + '</small><div class="stat-value">' + value + "</div></div></div>";
+  }
   function statusCell(ok, msg) { return '<span class="chip ' + (ok ? "ok" : "bad") + '">' + (ok ? "הצלחה" : "נכשל") + "</span>" + (!ok && msg ? '<span class="cell-sub">' + esc(msg) + "</span>" : ""); }
 
   LOADERS.history = async function () {
@@ -716,14 +794,14 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
           "</td><td>" + esc(p.item.name || "לא ידוע (רשומה ישנה)") + period + '</td><td class="nowrap"><b>' + money(p.amount.agorot) + "</b>" + payBreakdown(p.payment) + "</td><td class='mono'>" +
           (p.payment.card_last4 ? "•••• " + esc(p.payment.card_last4) : "—") + "</td><td>" + sourceCell(p.source) + "</td><td>" + statusCell(p.payment.success, p.payment.message) + "</td></tr>";
       }).join("") : emptyRow(8, "לא נמצאו רכישות");
-      $("history-stats").innerHTML = '<div class="stat"><small>רכישות שנמצאו</small><div>' + d.total + '</div></div><div class="stat"><small>סה״כ שהצליחו</small><div>' + money(d.total_success_agorot) + '</div></div><div class="stat"><small>מתוכם באשראי</small><div>' + money(d.total_card_agorot) + '</div></div><div class="stat"><small>מתוכם מהיתרה הזמנית</small><div>' + money(d.total_temp_balance_agorot) + "</div></div>";
+      $("history-stats").innerHTML = statBox("רכישות שנמצאו", d.total, "fa-cart-shopping") + statBox("סה״כ שהצליחו", money(d.total_success_agorot), "fa-circle-check", "green") + statBox("מתוכם באשראי", money(d.total_card_agorot), "fa-credit-card", "violet") + statBox("מתוכם מהיתרה הזמנית", money(d.total_temp_balance_agorot), "fa-wallet", "amber");
     } else {
       $("history-head").innerHTML = "<tr><th>תאריך</th><th>מערכת</th><th>מסוף</th><th>פעולה</th><th>מי ביצע</th><th>מקור</th><th>סטטוס</th></tr>";
       $("history-body").innerHTML = rows.length ? rows.map(function (l) {
         return '<tr><td class="nowrap">' + fmtDate(l.date) + "</td><td>" + esc(l.system.label || l.system.club_id) + "</td><td><b>" + esc(l.terminal.name || "—") + '</b><span class="cell-sub">מזהה: <span class="mono">' + esc(l.terminal.id) + "</span></span></td><td>" +
           esc(l.action.name) + "</td><td>" + clientCell(l.client) + "</td><td>" + sourceCell(l.source) + "</td><td>" + statusCell(l.success) + "</td></tr>";
       }).join("") : emptyRow(7, "לא נמצאו פעולות");
-      $("history-stats").innerHTML = '<div class="stat"><small>פעולות שנמצאו</small><div>' + d.total + "</div></div>";
+      $("history-stats").innerHTML = statBox("פעולות שנמצאו", d.total, "fa-door-open");
     }
     setPager(d, rows.length);
   };
@@ -751,7 +829,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;overflow:au
       return '<tr><td class="nowrap">' + fmtDate(c.date) + "</td><td>" + esc(c.system.label || c.system.club_id) + "</td><td>" + clientCell(c.client) + "</td><td>" + eventChip(c.event) +
         "</td><td>" + accountDetails(c) + "</td><td>" + sourceCell(c.source) + "</td><td>" + statusCell(c.success, c.message) + "</td></tr>";
     }).join("") : emptyRow(7, "לא נמצאו שינויים");
-    $("history-stats").innerHTML = '<div class="stat"><small>שינויים שנמצאו</small><div>' + d.total + "</div></div>";
+    $("history-stats").innerHTML = statBox("שינויים שנמצאו", d.total, "fa-credit-card");
     setPager(d, rows.length);
   }
   document.querySelectorAll("[data-htab]").forEach(function (b) {
