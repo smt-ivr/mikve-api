@@ -501,7 +501,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     <!-- Admin: all keys -->
     <section data-section="all-keys" class="hidden">
       <div class="card">
-        <div class="card-head"><h3>כל מפתחות ה-API הפעילים</h3></div>
+        <div class="card-head"><h3>כל מפתחות ה-API</h3><label class="check"><input type="checkbox" id="keys-show-revoked"> הצג גם מפתחות שבוטלו (לשחזור)</label></div>
         <div class="table-wrap"><table>
           <thead><tr><th>בעלים</th><th>שם</th><th>מפתח</th><th>מערכת</th><th>הרשאות</th><th>שימוש אחרון</th><th></th></tr></thead>
           <tbody id="all-keys-body"></tbody>
@@ -558,9 +558,15 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
   <form class="modal-box" id="transfer-form">
     <h3>העברת בעלות על מערכת</h3>
     <input type="hidden" id="tr-id">
+    <div id="tr-info" class="notice info"></div>
     <div class="field"><label>לקוח חדש</label><select id="tr-user" required></select></div>
-    <p style="color:var(--muted);font-size:13px">מפתחות API של הבעלים הקודם על מערכת זו יבוטלו.</p>
-    <div class="modal-actions"><button class="btn btn-primary" type="submit">העבר</button><button class="btn btn-ghost" type="button" data-close>ביטול</button></div>
+    <div id="tr-keys-box">
+      <div class="field" style="margin-bottom:6px"><label>מה לעשות עם מפתחות ה-API של המערכת? <span id="tr-keys-count"></span></label></div>
+      <label class="scope-item" style="margin-bottom:6px"><input type="radio" name="tr-keys" value="move" checked><div><b style="direction:rtl">להעביר אותם לבעלים החדש (מומלץ)</b><span>המפתחות ממשיכים לעבוד, ואתרים שמחוברים דרכם לא ייפגעו</span></div></label>
+      <label class="scope-item"><input type="radio" name="tr-keys" value="revoke"><div><b style="direction:rtl">לבטל אותם</b><span>כל אתר או מערכת שמחוברים דרך המפתחות יפסיקו לעבוד מיד (אפשר לשחזר אחר כך ב"כל מפתחות ה-API")</span></div></label>
+    </div>
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="tr-confirm"> <span>בדקתי, ואני רוצה להעביר את המערכת</span></label>
+    <div class="modal-actions"><button class="btn btn-primary" type="submit" id="tr-submit" disabled>העבר</button><button class="btn btn-ghost" type="button" data-close>ביטול</button></div>
   </form>
 </div>
 
@@ -1160,7 +1166,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
 
   // ---------- admin: tokens ----------
   LOADERS["all-tokens"] = async function () {
-    var d = await api("/admin/tokens"); var list = d.tokens || [];
+    var d = await api("/admin/tokens"); var list = d.tokens || []; state.adminTokens = list;
     $("all-tokens-body").innerHTML = list.length ? list.map(function (t) {
       return "<tr><td>" + esc(t.owner_name || "") + '<br><small style="color:var(--muted)">' + esc(t.owner_email) + "</small></td><td>" + esc(t.label) + "</td><td class='mono'>" + esc(t.target_club_id) + "</td><td>" + esc(t.target_username) +
         '</td><td><div class="secret"><code>' + esc(t.token) + '</code><button class="icon-btn" data-copy="' + esc(t.token) + '"><i class="fa-regular fa-copy"></i></button></div></td>' +
@@ -1172,27 +1178,48 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;overflow:aut
     if (sb) { openSettings(sb.getAttribute("data-settings-system"), sb.getAttribute("data-settings-label")); return; }
     var b = e.target.closest("[data-transfer]"); if (!b) return;
     $("tr-id").value = b.getAttribute("data-transfer");
+    var row = (state.adminTokens || []).find(function (x) { return String(x.id) === b.getAttribute("data-transfer"); }) || {};
+    var nk = row.active_keys || 0;
+    $("tr-info").innerHTML = '<i class="fa-solid fa-circle-info"></i><div>מעבירים את המערכת <b>' + esc(row.label || "") + "</b> מ־" + esc(row.owner_name || row.owner_email || "") + ".<br>" +
+      (nk ? "למערכת יש <b>" + nk + "</b> מפתחות API פעילים." : "למערכת אין מפתחות API פעילים.") + "</div>";
+    $("tr-keys-box").classList.toggle("hidden", !nk);
+    $("tr-keys-count").textContent = nk ? "(" + nk + " פעילים)" : "";
+    document.querySelector('input[name="tr-keys"][value="move"]').checked = true;
+    $("tr-confirm").checked = false; $("tr-submit").disabled = true;
     $("tr-user").innerHTML = '<option value="">טוען...</option>'; openModal("modal-transfer");
     var d = await api("/users");
     $("tr-user").innerHTML = '<option value="">בחר לקוח...</option>' + (d.users || []).map(function (u) { return '<option value="' + u.id + '">' + esc(u.name || u.email) + " (" + esc(u.email) + ")</option>"; }).join("");
   };
+  $("tr-confirm").onchange = function () { $("tr-submit").disabled = !this.checked; };
+  $("keys-show-revoked").onchange = function () { LOADERS["all-keys"]().catch(function (e) { toast(e.message, true); }); };
   $("transfer-form").onsubmit = async function (e) {
     e.preventDefault();
-    try { await api("/admin/tokens/" + $("tr-id").value + "/transfer", { method: "POST", body: { new_user_id: parseInt($("tr-user").value, 10) } }); closeModals(); toast("הועבר"); LOADERS["all-tokens"](); }
+    var keys = document.querySelector('input[name="tr-keys"]:checked').value;
+    if (keys === "revoke" && !$("tr-keys-box").classList.contains("hidden") && !confirm("לבטל את מפתחות ה-API? כל מה שמחובר דרכם יפסיק לעבוד מיד.")) return;
+    try { await api("/admin/tokens/" + $("tr-id").value + "/transfer", { method: "POST", body: { new_user_id: parseInt($("tr-user").value, 10), keys: keys } }); closeModals(); toast(keys === "move" ? "המערכת הועברה, והמפתחות ממשיכים לעבוד" : "המערכת הועברה והמפתחות בוטלו"); LOADERS["all-tokens"](); }
     catch (err) { toast(err.message, true); }
   };
 
   // ---------- admin: keys ----------
   LOADERS["all-keys"] = async function () {
-    var d = await api("/admin/api-keys"); var list = d.api_keys || [];
+    var d = await api("/admin/api-keys" + ($("keys-show-revoked").checked ? "?include_revoked=1" : "")); var list = d.api_keys || [];
     $("all-keys-body").innerHTML = list.length ? list.map(function (k) {
-      return "<tr><td>" + esc(k.owner_name || "") + '<br><small style="color:var(--muted)">' + esc(k.owner_email) + "</small></td><td>" + esc(k.name) + "</td><td><code>" + esc(k.key_prefix) + "…</code></td><td>" + esc(k.system_label || "—") +
-        "</td><td>" + scopeChips(k.scopes) + "</td><td>" + fmtDate(k.last_used_at) + '</td><td><button class="btn btn-danger btn-sm" data-admin-revoke="' + k.id + '"><i class="fa-solid fa-ban"></i></button></td></tr>';
-    }).join("") : emptyRow(7, "אין מפתחות פעילים");
+      var act = k.revoked
+        ? '<span class="chip bad">בוטל</span><button class="btn btn-secondary btn-sm" data-admin-restore="' + k.id + '" data-name="' + esc(k.name || k.key_prefix) + '" data-owner="' + esc(k.system_owner_name || k.system_owner_email || "") + '"><i class="fa-solid fa-rotate-left"></i> שחזור</button>'
+        : '<button class="btn btn-danger btn-sm" data-admin-revoke="' + k.id + '" title="ביטול"><i class="fa-solid fa-ban"></i></button>';
+      return "<tr" + (k.revoked ? ' style="opacity:.75"' : "") + "><td>" + esc(k.owner_name || "") + '<br><small style="color:var(--muted)">' + esc(k.owner_email) + "</small></td><td>" + esc(k.name) + "</td><td><code>" + esc(k.key_prefix) + "…</code></td><td>" + esc(k.system_label || "—") +
+        "</td><td>" + scopeChips(k.scopes) + "</td><td>" + fmtDate(k.last_used_at) + '</td><td><div class="actions">' + act + "</div></td></tr>";
+    }).join("") : emptyRow(7, "אין מפתחות");
   };
   $("all-keys-body").onclick = async function (e) {
+    var rs = e.target.closest("[data-admin-restore]");
+    if (rs) {
+      if (!confirm("לשחזר את המפתח \"" + rs.getAttribute("data-name") + "\"?\nהמפתח יחזור לעבוד מיד, וישויך לבעלים הנוכחי של המערכת" + (rs.getAttribute("data-owner") ? " (" + rs.getAttribute("data-owner") + ")" : "") + ".")) return;
+      try { var r = await api("/admin/api-keys/" + rs.getAttribute("data-admin-restore") + "/restore", { method: "POST" }); toast(r.message); LOADERS["all-keys"](); } catch (err) { toast(err.message, true); }
+      return;
+    }
     var b = e.target.closest("[data-admin-revoke]"); if (!b) return;
-    if (!confirm("לבטל את המפתח?")) return;
+    if (!confirm("לבטל את המפתח? כל מה שמחובר דרכו יפסיק לעבוד מיד.")) return;
     try { await api("/admin/api-keys/" + b.getAttribute("data-admin-revoke"), { method: "DELETE" }); toast("בוטל"); LOADERS["all-keys"](); } catch (err) { toast(err.message, true); }
   };
 
