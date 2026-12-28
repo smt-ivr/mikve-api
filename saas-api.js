@@ -316,7 +316,8 @@ export async function handleSaasRequest(request, env) {
 
   if (request.method === 'GET' && path === '/admin/tokens') {
     const { results } = await env.DB.prepare(`
-      SELECT t.id, t.user_id, t.token, t.target_club_id, t.target_username, t.target_password, t.label, t.created_at, u.email as owner_email, u.name as owner_name
+      SELECT t.id, t.user_id, t.token, t.target_club_id, t.target_username, t.target_password, t.label, t.created_at, u.email as owner_email, u.name as owner_name,
+        (SELECT COUNT(*) FROM saas_api_keys k WHERE k.token_id = t.id AND k.revoked = 0) AS active_keys
       FROM saas_tokens t
       JOIN saas_users u ON t.user_id = u.id
     `).all();
@@ -325,10 +326,19 @@ export async function handleSaasRequest(request, env) {
 
   if (request.method === 'GET' && path === '/admin/api-keys') {
     const { results } = await env.DB.prepare(`
-      SELECT k.id, k.name, k.key_prefix, k.scopes, k.last_used_at, k.created_at, t.label AS system_label, u.email AS owner_email, u.name AS owner_name
-      FROM saas_api_keys k JOIN saas_users u ON u.id = k.user_id LEFT JOIN saas_tokens t ON t.id = k.token_id
-      WHERE k.revoked = 0 ORDER BY k.id DESC`).all();
+      SELECT k.id, k.name, k.key_prefix, k.scopes, k.last_used_at, k.created_at, k.revoked, t.label AS system_label, u.email AS owner_email, u.name AS owner_name,
+        su.email AS system_owner_email, su.name AS system_owner_name
+      FROM saas_api_keys k JOIN saas_users u ON u.id = k.user_id LEFT JOIN saas_tokens t ON t.id = k.token_id LEFT JOIN saas_users su ON su.id = t.user_id
+      ${url.searchParams.get('include_revoked') === '1' ? '' : 'WHERE k.revoked = 0'} ORDER BY k.revoked, k.id DESC`).all();
     return jsonResponse({ success: true, api_keys: results.map(k => ({ ...k, scopes: parseScopes(k.scopes) })) });
+  }
+
+  // שחזור מפתח שבוטל: המפתח חוזר לעבוד, ושייך לבעלים הנוכחי של המערכת
+  if (request.method === 'POST' && parts[1] === 'admin' && parts[2] === 'api-keys' && parts[3] && parts[4] === 'restore') {
+    const k = await env.DB.prepare("SELECT k.id, t.user_id AS owner FROM saas_api_keys k JOIN saas_tokens t ON t.id = k.token_id WHERE k.id = ?").bind(parts[3]).first();
+    if (!k) return jsonResponse({ success: false, message: "המפתח או המערכת שלו לא נמצאו" }, 404);
+    await env.DB.prepare("UPDATE saas_api_keys SET revoked = 0, user_id = ? WHERE id = ?").bind(k.owner, k.id).run();
+    return jsonResponse({ success: true, message: "המפתח שוחזר וחזר לעבוד" });
   }
 
   if (request.method === 'DELETE' && parts[1] === 'admin' && parts[2] === 'api-keys' && parts[3]) {
@@ -339,10 +349,14 @@ export async function handleSaasRequest(request, env) {
   // העברת טוקן (POST במקום PATCH)
   if (request.method === 'POST' && parts[1] === 'admin' && parts[2] === 'tokens' && parts[4] === 'transfer') {
     const tokenId = parts[3];
-    const { new_user_id } = await readBody();
+    const { new_user_id, keys } = await readBody();
+    // מה עושים עם מפתחות ה-API של המערכת: move = עוברים לבעלים החדש וממשיכים לעבוד, revoke = מבוטלים
+    if (keys !== 'move' && keys !== 'revoke') return jsonResponse({ success: false, message: "יש לבחור מה לעשות עם מפתחות ה-API של המערכת" }, 400);
+    const target = await env.DB.prepare("SELECT id FROM saas_users WHERE id = ?").bind(new_user_id).first();
+    if (!target) return jsonResponse({ success: false, message: "הלקוח החדש לא נמצא" }, 404);
     await env.DB.prepare("UPDATE saas_tokens SET user_id = ? WHERE id = ?").bind(new_user_id, tokenId).run();
-    // מפתחות API של הבעלים הקודם על מערכת זו מבוטלים
-    await env.DB.prepare("UPDATE saas_api_keys SET revoked = 1 WHERE token_id = ? AND user_id != ?").bind(tokenId, new_user_id).run();
+    if (keys === 'move') await env.DB.prepare("UPDATE saas_api_keys SET user_id = ? WHERE token_id = ? AND revoked = 0").bind(new_user_id, tokenId).run();
+    else await env.DB.prepare("UPDATE saas_api_keys SET revoked = 1 WHERE token_id = ? AND user_id != ?").bind(tokenId, new_user_id).run();
     return jsonResponse({ success: true, message: "הטוקן הועבר בהצלחה" });
   }
 
