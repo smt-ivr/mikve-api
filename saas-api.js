@@ -4,24 +4,29 @@ import { SCOPES, parseScopes, userAllowedScopes, effectiveKeyScopes } from './sc
 import { sha256Hex } from './public-api.js';
 import { queryPurchases, queryTerminalLogs, queryAccountLogs, resolveTerminalClients } from './history.js';
 import { smtPass } from './smt-pass.js';
+import { hashPassword, checkUserPassword, tooManyFails, logLogin, findByPassword, findByIp, findByEmailRule, touchRule, clientIp,
+  listAccess, createAccess, updateAccess, deleteAccess, listTenants, deleteTenant, loginLogList, HttpError, normEmail } from './access.js';
 
 // אותו Client ID של גוגל כמו באתר סלומון (ניתן לדרוס עם משתנה סביבה GOOGLE_CLIENT_ID)
 export const DEFAULT_GOOGLE_CLIENT_ID = "89500817024-tbvsuu4dci6bqh173l65ua9lc65pe24p.apps.googleusercontent.com";
 const SESSION_TTL = 60 * 60 * 24 * 30; // 30 יום
 
-const USER_FIELDS = "id, name, email, max_tokens, is_admin, can_view_history, can_use_payment, can_use_terminal, api_scopes, avatar_url";
+const USER_FIELDS = "id, name, email, max_tokens, is_admin, can_view_history, can_use_payment, can_use_terminal, api_scopes, avatar_url, active";
 
 function randomToken(bytes = 24) {
   const arr = crypto.getRandomValues(new Uint8Array(bytes));
   return [...arr].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function createSession(env, userId) {
+async function createSession(env, userId, ruleId = null, method = null) {
   const token = 'sess_' + randomToken(24);
-  await env.DB.prepare("INSERT INTO saas_sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
-    .bind(token, userId, Math.floor(Date.now() / 1000) + SESSION_TTL).run();
+  await env.DB.prepare("INSERT INTO saas_sessions (token, user_id, expires_at, rule_id, method) VALUES (?, ?, ?, ?, ?)")
+    .bind(token, userId, Math.floor(Date.now() / 1000) + SESSION_TTL, ruleId, method).run();
+  await touchRule(env, ruleId);
   return token;
 }
+
+const METHOD_LABELS = { user: 'שם משתמש', password: 'מייל וסיסמה', google: 'Google', ip: 'כתובת IP', smt: 'האזור האישי של SMT' };
 
 function publicUser(u) {
   if (!u) return u;
@@ -50,26 +55,45 @@ export async function handleSaasRequest(request, env) {
   if (request.method === 'POST' && path === '/register') {
     const { name, email, password } = await readBody();
     if (!email || !password) return jsonResponse({ success: false, message: "חובה להזין מייל וסיסמה" }, 400);
+    if (String(password).length < 6) return jsonResponse({ success: false, message: "הסיסמה חייבת להכיל לפחות 6 תווים" }, 400);
     try {
-      await env.DB.prepare("INSERT INTO saas_users (name, email, password) VALUES (?, ?, ?)").bind(name || "", email, password).run();
+      const h = await hashPassword(String(password));
+      await env.DB.prepare("INSERT INTO saas_users (name, email, password, password_hash, password_salt) VALUES (?, ?, 'hashed:', ?, ?)").bind(name || "", normEmail(email), h.hash, h.salt).run();
       return jsonResponse({ success: true, message: "המשתמש נוצר בהצלחה" });
     } catch (e) {
       return jsonResponse({ success: false, message: "שגיאה ביצירת משתמש ייתכן שהמייל כבר קיים" }, 400);
     }
   }
 
+  // כניסה: { username|email, password } — או בלי פרטים: בדיקה שקטה לפי כתובת IP מורשית
   if (request.method === 'POST' && path === '/login') {
-    const { email, password } = await readBody();
-    if (!email || !password) return jsonResponse({ success: false, message: "חובה להזין מייל וסיסמה" }, 400);
-    const user = await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE email = ? AND password = ?`).bind(email, password).first();
-    if (!user) return jsonResponse({ success: false, message: "פרטי התחברות שגויים" }, 401);
-    const token = await createSession(env, user.id);
-    return jsonResponse({ success: true, token, user: publicUser(user) });
+    const body = await readBody();
+    const login = body.username || body.email || '';
+    const password = body.password || '';
+    if (await tooManyFails(env, request)) return jsonResponse({ success: false, message: "יותר מדי ניסיונות כניסה שגויים. נסו שוב בעוד רבע שעה" }, 429);
+    let found = null;
+    if (login || password) {
+      if (!login || !password) return jsonResponse({ success: false, message: "יש להזין שם משתמש (או מייל) וסיסמה" }, 400);
+      found = await findByPassword(env, login, password);
+    } else {
+      found = await findByIp(env, request);
+    }
+    let user = found ? await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE id = ?`).bind(found.user_id).first() : null;
+    const inactive = user && user.active === 0;
+    if (inactive) user = null;
+    if (login || user) await logLogin(env, request, { success: !!user, method: found ? found.method : 'user', username: login || clientIp(request), userId: found ? found.user_id : null, note: inactive ? 'מוסד לא פעיל' : null });
+    if (!user) {
+      if (!login) return jsonResponse({ success: true, authorized: false, ip: clientIp(request) });
+      return jsonResponse({ success: false, message: inactive ? "החשבון אינו פעיל. פנו למנהל המערכת" : "שם משתמש או סיסמה שגויים" }, 401);
+    }
+    const token = await createSession(env, user.id, found.rule_id, found.method);
+    return jsonResponse({ success: true, authorized: true, token, user: publicUser({ ...user, login_method: found.method }) });
   }
 
   if (request.method === 'POST' && path === '/login/google') {
     const { credential } = await readBody();
     if (!credential) return jsonResponse({ success: false, message: "חסר אסימון גוגל" }, 400);
+    if (await tooManyFails(env, request)) return jsonResponse({ success: false, message: "יותר מדי ניסיונות כניסה שגויים. נסו שוב בעוד רבע שעה" }, 429);
 
     const clientId = env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID;
     let g = await smtPass(credential, 'mikve', clientId);
@@ -86,11 +110,22 @@ export async function handleSaasRequest(request, env) {
     }
 
     const email = g.email.toLowerCase();
-    let user = await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE lower(email) = ?`).bind(email).first();
+    const method = g.smt ? 'smt' : 'google';
+    // 1. הרשאת משתמש של מוסד עם המייל הזה  2. חשבון עם המייל הזה
+    const rule = await findByEmailRule(env, email);
+    let user = rule
+      ? await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE id = ?`).bind(rule.user_id).first()
+      : await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE lower(email) = ?`).bind(email).first();
+    if (user && user.active === 0) {
+      await logLogin(env, request, { success: false, method, username: email, userId: user.id, note: 'מוסד לא פעיל' });
+      return jsonResponse({ success: false, message: "החשבון אינו פעיל. פנו למנהל המערכת" }, 401);
+    }
 
-    if (g.smt) {
+    if (rule) {
+      // כניסה דרך הרשאת משתמש של מוסד - לא משנים את פרטי החשבון
+    } else if (g.smt) {
       // כניסה מהאזור האישי של SMT: רק למי שכבר רשום, ובלי לשנות את הפרטים שלו
-      if (!user) return jsonResponse({ success: false, message: "אין משתמש עם המייל הזה" }, 401);
+      if (!user) { await logLogin(env, request, { success: false, method, username: email }); return jsonResponse({ success: false, message: "אין משתמש עם המייל הזה" }, 401); }
     } else if (!user) {
       // משתמש חדש נוצר ללא הרשאות - מנהל צריך לאשר לו הרשאות
       await env.DB.prepare(`INSERT INTO saas_users (name, email, password, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes, google_sub, avatar_url)
@@ -103,8 +138,9 @@ export async function handleSaasRequest(request, env) {
       user.avatar_url = g.picture || user.avatar_url;
     }
 
-    const token = await createSession(env, user.id);
-    return jsonResponse({ success: true, token, user: publicUser(user) });
+    await logLogin(env, request, { success: true, method, username: email, userId: user.id });
+    const token = await createSession(env, user.id, rule ? rule.rule_id : null, method);
+    return jsonResponse({ success: true, token, user: publicUser({ ...user, login_method: method }) });
   }
 
   // ----------------------------------------------------
@@ -114,12 +150,23 @@ export async function handleSaasRequest(request, env) {
   let currentUser = null;
   let sessionToken = null;
 
+  let sessionRuleId = null, sessionMethod = null;
   if (authHeader.startsWith("Bearer sess_")) {
     sessionToken = authHeader.slice(7).trim();
-    currentUser = await env.DB.prepare(`
-      SELECT ${USER_FIELDS.split(', ').map(f => 'u.' + f).join(', ')}
-      FROM saas_sessions s JOIN saas_users u ON u.id = s.user_id
+    const row = await env.DB.prepare(`
+      SELECT ${USER_FIELDS.split(', ').map(f => 'u.' + f).join(', ')}, s.rule_id AS s_rule_id, s.method AS s_method,
+        r.active AS r_active, r.rule_type AS r_type, r.ip AS r_ip
+      FROM saas_sessions s JOIN saas_users u ON u.id = s.user_id LEFT JOIN access_rules r ON r.id = s.rule_id
       WHERE s.token = ? AND s.expires_at > ?`).bind(sessionToken, Math.floor(Date.now() / 1000)).first();
+    if (row) {
+      // הרשאה שהושבתה/נמחקה, מוסד לא פעיל, או כניסת IP מכתובת אחרת — החיבור לא תקף
+      const ruleGone = row.s_rule_id && (row.r_active === null || row.r_active === 0);
+      const ipChanged = row.r_type === 'ip' && row.r_ip !== clientIp(request);
+      if (!ruleGone && !ipChanged && row.active !== 0) {
+        const { s_rule_id, s_method, r_active, r_type, r_ip, ...u } = row;
+        currentUser = u; sessionRuleId = s_rule_id; sessionMethod = s_method;
+      }
+    }
   } else if (authHeader.startsWith("Basic ")) {
     let email, password;
     try {
@@ -129,7 +176,11 @@ export async function handleSaasRequest(request, env) {
     } catch (e) {
       return jsonResponse({ success: false, message: "טוקן אימות לא חוקי" }, 401);
     }
-    currentUser = await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE email = ? AND password = ?`).bind(email, password).first();
+    const u = await env.DB.prepare(`SELECT ${USER_FIELDS}, password, password_hash, password_salt FROM saas_users WHERE lower(email) = ?`).bind(normEmail(email)).first();
+    if (u && u.active !== 0 && await checkUserPassword(env, u, password)) {
+      const { password: _p, password_hash: _h, password_salt: _s, ...clean } = u;
+      currentUser = clean;
+    }
   } else {
     return jsonResponse({ success: false, message: "חסר זיהוי משתמש או פורמט שגוי" }, 401);
   }
@@ -138,8 +189,19 @@ export async function handleSaasRequest(request, env) {
     return jsonResponse({ success: false, message: "פרטי התחברות שגויים או שהחיבור פג תוקף" }, 401);
   }
 
+  // מנהל-על שנכנס למוסד: כל הבקשות מתבצעות בשם המוסד (כותרת X-Act-As)
+  const realUser = currentUser;
+  const actAs = parseInt(request.headers.get('X-Act-As') || '', 10);
+  if (actAs && realUser.is_admin && actAs !== realUser.id) {
+    const target = await env.DB.prepare(`SELECT ${USER_FIELDS} FROM saas_users WHERE id = ?`).bind(actAs).first();
+    if (!target) return jsonResponse({ success: false, message: "המוסד לא נמצא" }, 404);
+    currentUser = target;
+  }
+  const acting = currentUser !== realUser;
+
   if (request.method === 'GET' && path === '/me') {
-    return jsonResponse({ success: true, user: publicUser(currentUser) });
+    return jsonResponse({ success: true, user: publicUser({ ...realUser, login_method: sessionMethod, login_method_label: METHOD_LABELS[sessionMethod] || null }),
+      acting_as: acting ? publicUser(currentUser) : null });
   }
 
   if (request.method === 'POST' && path === '/logout') {
@@ -191,7 +253,7 @@ export async function handleSaasRequest(request, env) {
     if (!sys || (sys.user_id !== currentUser.id && !currentUser.is_admin)) return jsonResponse({ success: false, message: "המערכת לא נמצאה" }, 404);
     if (request.method === 'POST') {
       const body = await readBody();
-      await saveSettings(env, tokenId, body.settings || {}, currentUser.id);
+      await saveSettings(env, tokenId, body.settings || {}, realUser.id);
     }
     const meta = await env.DB.prepare(`SELECT s.updated_at, u.name AS updated_by_name, u.email AS updated_by_email
       FROM system_settings s LEFT JOIN saas_users u ON u.id = s.updated_by WHERE s.token_id = ?`).bind(tokenId).first();
@@ -285,8 +347,34 @@ export async function handleSaasRequest(request, env) {
   // ----------------------------------------------------
   // אזור ניהול - למנהלים בלבד
   // ----------------------------------------------------
-  if (!currentUser.is_admin) {
+  if (!realUser.is_admin || acting) {
      return jsonResponse({ success: false, message: "נתיב לא נמצא" }, 404);
+  }
+
+  // ---------- מוסדות, דרכי כניסה והיסטוריית כניסות ----------
+  try {
+    if (request.method === 'GET' && path === '/admin/tenants') return jsonResponse({ success: true, tenants: await listTenants(env) });
+    if (request.method === 'DELETE' && parts[1] === 'admin' && parts[2] === 'tenants' && parts[3]) {
+      const body = await readBody();
+      return jsonResponse({ success: true, ...(await deleteTenant(env, parseInt(parts[3], 10), body.confirm_name, realUser.id)) });
+    }
+    if (request.method === 'GET' && path === '/admin/access') {
+      return jsonResponse({ success: true, rules: await listAccess(env, parseInt(url.searchParams.get('user_id'), 10) || 0) });
+    }
+    if (request.method === 'POST' && path === '/admin/access') return jsonResponse({ success: true, rule: await createAccess(env, await readBody()) });
+    if (request.method === 'PATCH' && parts[1] === 'admin' && parts[2] === 'access' && parts[3]) {
+      return jsonResponse({ success: true, rule: await updateAccess(env, parseInt(parts[3], 10), await readBody(), sessionRuleId) });
+    }
+    if (request.method === 'DELETE' && parts[1] === 'admin' && parts[2] === 'access' && parts[3]) {
+      return jsonResponse({ success: true, ...(await deleteAccess(env, parseInt(parts[3], 10), sessionRuleId)) });
+    }
+    if (request.method === 'GET' && path === '/admin/login-log') {
+      return jsonResponse({ success: true, log: await loginLogList(env, { userId: parseInt(url.searchParams.get('user_id'), 10) || 0, limit: url.searchParams.get('limit') }) });
+    }
+    if (request.method === 'GET' && path === '/admin/my-ip') return jsonResponse({ success: true, ip: clientIp(request) });
+  } catch (e) {
+    if (e instanceof HttpError) return jsonResponse({ success: false, message: e.message }, e.status);
+    throw e;
   }
 
   if (request.method === 'GET' && path === '/users') {
@@ -298,9 +386,11 @@ export async function handleSaasRequest(request, env) {
     const { name, email, password, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes } = await readBody();
     if (!email) return jsonResponse({ success: false, message: "חובה להזין מייל" }, 400);
     try {
-      await env.DB.prepare("INSERT INTO saas_users (name, email, password, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(name || "", email, password || ('google:' + randomToken(16)), max_tokens || 1, can_view_history ? 1 : 0, can_use_payment ? 1 : 0, can_use_terminal ? 1 : 0, parseScopes(api_scopes).join(',')).run();
-      return jsonResponse({ success: true, message: "הלקוח נוצר" });
+      if (password && String(password).length < 6) return jsonResponse({ success: false, message: "הסיסמה חייבת להכיל לפחות 6 תווים" }, 400);
+      const h = password ? await hashPassword(String(password)) : null;
+      const r = await env.DB.prepare("INSERT INTO saas_users (name, email, password, password_hash, password_salt, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)")
+        .bind(name || "", normEmail(email), h ? 'hashed:' : ('google:' + randomToken(16)), h ? h.hash : null, h ? h.salt : null, max_tokens || 1, can_view_history ? 1 : 0, can_use_payment ? 1 : 0, can_use_terminal ? 1 : 0, parseScopes(api_scopes).join(',')).run();
+      return jsonResponse({ success: true, message: "המוסד נוצר", id: r.meta.last_row_id });
     } catch (e) {
       return jsonResponse({ success: false, message: "שגיאה, ייתכן שהמייל קיים" }, 400);
     }
@@ -308,9 +398,21 @@ export async function handleSaasRequest(request, env) {
 
   if (request.method === 'PATCH' && parts[1] === 'users' && parts[2]) {
     const targetUserId = parts[2];
-    const { name, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes } = await readBody();
-    await env.DB.prepare("UPDATE saas_users SET name = COALESCE(?, name), max_tokens = ?, can_view_history = ?, can_use_payment = ?, can_use_terminal = ?, api_scopes = ? WHERE id = ?")
-      .bind(name === undefined ? null : name, max_tokens || 1, can_view_history ? 1 : 0, can_use_payment ? 1 : 0, can_use_terminal ? 1 : 0, parseScopes(api_scopes).join(','), targetUserId).run();
+    const { name, max_tokens, can_view_history, can_use_payment, can_use_terminal, api_scopes, active, email, password } = await readBody();
+    if (String(targetUserId) === String(realUser.id) && active === false) return jsonResponse({ success: false, message: "לא ניתן להשבית את החשבון שדרכו נכנסתם" }, 403);
+    await env.DB.prepare("UPDATE saas_users SET name = COALESCE(?, name), max_tokens = ?, can_view_history = ?, can_use_payment = ?, can_use_terminal = ?, api_scopes = ?, active = COALESCE(?, active) WHERE id = ?")
+      .bind(name === undefined ? null : name, max_tokens || 1, can_view_history ? 1 : 0, can_use_payment ? 1 : 0, can_use_terminal ? 1 : 0, parseScopes(api_scopes).join(','), active === undefined ? null : (active ? 1 : 0), targetUserId).run();
+    if (active === false) await env.DB.prepare("DELETE FROM saas_sessions WHERE user_id = ?").bind(targetUserId).run();
+    if (email !== undefined && normEmail(email)) {
+      try { await env.DB.prepare("UPDATE saas_users SET email = ? WHERE id = ?").bind(normEmail(email), targetUserId).run(); }
+      catch (e) { return jsonResponse({ success: false, message: "המייל כבר שייך לחשבון אחר" }, 409); }
+    }
+    if (password) {
+      if (String(password).length < 6) return jsonResponse({ success: false, message: "הסיסמה חייבת להכיל לפחות 6 תווים" }, 400);
+      const h = await hashPassword(String(password));
+      await env.DB.prepare("UPDATE saas_users SET password = 'hashed:', password_hash = ?, password_salt = ? WHERE id = ?").bind(h.hash, h.salt, targetUserId).run();
+      await env.DB.prepare("DELETE FROM saas_sessions WHERE user_id = ? AND rule_id IS NULL AND token != ?").bind(targetUserId, sessionToken || '').run();
+    }
     return jsonResponse({ success: true, message: "הגדרות לקוח עודכנו" });
   }
 
