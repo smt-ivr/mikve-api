@@ -81,7 +81,7 @@ function getMainMenuPrompt(clientData, currentCard, nextIdx, apiResponsePrefix =
   return `read=${msg}=mgmt_main_${nextIdx},,1,,,NO,,,,12*,,,,,no`;
 }
 
-export async function processManagementFlow(clientData, params, token, env) {
+export async function processManagementFlow(clientData, params, token, env, loginMethod = 'personal_id') {
   const clientId = clientData.id;
   // רישום ביומן שינויים בחשבון
   const logEvt = (event, success, extra = {}) => logAccountChange(env, {
@@ -232,6 +232,15 @@ export async function processManagementFlow(clientData, params, token, env) {
   // נתיב 2: ניהול החידוש האוטומטי
   // ------------------------------------------------------------------
   else if (mgmtMainVal === '2') {
+    // אבטחה: שינוי חידוש אוטומטי מותר רק למי שזוהה לפי הטלפון הרשום שממנו התקשר
+    if (loginMethod !== 'phone') {
+      const regPhone = (clientData.phone || '').toString().replace(/\D/g, '');
+      const phoneTts = regPhone
+        ? `t-מספר הטלפון הרשום במערכת הוא.d-${regPhone}`
+        : `t-לא רשום מספר טלפון במערכת`;
+      const msg = `t-נכנסתם באמצעות מספר תעודת זהות.t-שינוי החידוש האוטומטי אפשרי רק בהתקשרות מהטלפון הרשום במערכת.${phoneTts}.t-לעדכון מספר הטלפון יש לפנות להנהלת המקווה`;
+      return getMainMenuPrompt(clientData, currentCard, cycle + 1, msg);
+    }
     const mgmt_renews = getCycleParams(params, 'mgmt_renew', cycle);
     
     if (mgmt_renews.length > 0 && mgmt_renews[mgmt_renews.length - 1] === '*') return getMainMenuPrompt(clientData, currentCard, cycle + 1);
