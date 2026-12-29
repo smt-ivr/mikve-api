@@ -73,16 +73,6 @@ export async function ensureSchema(env) {
        api_key_name TEXT,
        logged_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE INDEX IF NOT EXISTS idx_account_logs_club ON account_logs(club_id, logged_at)`,
-    // כתובת קבועה לכניסה אוטומטית לאתר הניהול של המקווה (קוד סודי לכל מערכת)
-    `CREATE TABLE IF NOT EXISTS admin_links (
-       code TEXT PRIMARY KEY,
-       token_id INTEGER NOT NULL,
-       active INTEGER NOT NULL DEFAULT 1,
-       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-       created_by INTEGER,
-       last_used_at TEXT,
-       uses INTEGER NOT NULL DEFAULT 0)`,
-    `CREATE INDEX IF NOT EXISTS idx_admin_links_token ON admin_links(token_id)`,
   ];
   for (const sql of statements) await env.DB.prepare(sql).run();
 
