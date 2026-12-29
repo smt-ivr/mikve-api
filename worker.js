@@ -11,6 +11,8 @@ import { ensureSchema } from './schema.js';
 import { loadSettings } from './settings.js';
 import apiDocs from './API.md';
 
+const ADMIN_SITE = "https://prod.xn--8dbba8a7b.com";
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -28,6 +30,36 @@ export default {
       const headers = { "Content-Type": "text/markdown; charset=utf-8", "Access-Control-Allow-Origin": "*" };
       if (url.searchParams.has('download')) headers["Content-Disposition"] = 'attachment; filename="mikve-api-docs.md"';
       return new Response(docs, { headers });
+    }
+
+    // כתובת קבועה לכניסה אוטומטית לאתר ניהול המקווה: /mikve/go/<קוד>
+    if (path.startsWith('/mikve/go/')) {
+      const code = decodeURIComponent(path.substring('/mikve/go/'.length)).trim();
+      const goErr = (msg) => new Response(
+        `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>כניסה לאתר המקווה</title>`
+        + `<style>body{font-family:system-ui,Arial;background:#0f172a;color:#e2e8f0;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}`
+        + `.c{background:#1e293b;padding:28px 32px;border-radius:14px;max-width:420px;text-align:center;border:1px solid #334155}h1{font-size:1.2rem;margin:0 0 10px}p{color:#94a3b8;line-height:1.6}</style>`
+        + `</head><body><div class="c"><h1>לא ניתן להיכנס</h1><p>${msg}</p></div></body></html>`,
+        { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      if (!code) return goErr("חסר קוד בכתובת.");
+      try { await ensureSchema(env); } catch (e) {}
+      let link;
+      try {
+        link = await env.DB.prepare(`
+          SELECT l.code, l.token_id, t.target_club_id, t.target_username, t.target_password
+          FROM admin_links l JOIN saas_tokens t ON t.id = l.token_id
+          WHERE l.code = ? AND l.active = 1`).bind(code).first();
+      } catch (e) { return goErr("שגיאה במסד הנתונים."); }
+      if (!link) return goErr("הכתובת אינה פעילה. ייתכן שהוחלפה. יש לפנות למנהל המערכת לקבלת כתובת חדשה.");
+      let token;
+      try {
+        token = await getValidToken({ club: link.target_club_id, user: link.target_username, pass: link.target_password }, env);
+      } catch (e) { return goErr("ההתחברות למערכת המקווה נכשלה. ייתכן שפרטי ההתחברות של המערכת השתנו."); }
+      try {
+        await env.DB.prepare("UPDATE admin_links SET last_used_at = CURRENT_TIMESTAMP, uses = uses + 1 WHERE code = ?").bind(code).run();
+      } catch (e) {}
+      const dest = `${ADMIN_SITE}/adminUi/?loginToken=${encodeURIComponent(token)}`;
+      return new Response(null, { status: 302, headers: { "Location": dest, "Referrer-Policy": "no-referrer" } });
     }
 
     if (path.startsWith('/mikve/api')) {
